@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework Condition="'$(LocalCheck)' != '1'">net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework Condition="'$(LocalCheck)' == '1'">net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>VidLingo</AssemblyName>
+    <RootNamespace>VidLingo</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.8.5" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.21" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+    <PackageReference Include="System.Speech" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LocalCheck)' == '1'">
+    <Compile Remove="Ocr.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LocalCheck)' != '1'">
+    <Compile Remove="OcrStub.cs" />
+  </ItemGroup>
+</Project>
