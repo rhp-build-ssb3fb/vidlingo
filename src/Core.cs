@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace VidLingo
+{
+    public static class AppPaths
+    {
+        public static string BaseDir => AppContext.BaseDirectory;
+        public static string DataDir
+        {
+            get
+            {
+                var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingo");
+                Directory.CreateDirectory(d);
+                return d;
+            }
+        }
+        public static string CacheDir
+        {
+            get
+            {
+                var d = Path.Combine(DataDir, "cache");
+                Directory.CreateDirectory(d);
+                return d;
+            }
+        }
+        public static string DictDb => Path.Combine(BaseDir, "data", "dict.db");
+        public static string VocabDb => Path.Combine(DataDir, "vocab.db");
+        public static string SettingsFile => Path.Combine(DataDir, "settings.json");
+        public static string LogFile => Path.Combine(DataDir, "log.txt");
+
+        public static void Log(string msg)
+        {
+            try { File.AppendAllText(LogFile, DateTime.Now.ToString("s") + "  " + msg + Environment.NewLine); } catch { }
+        }
+    }
+
+    public class Settings
+    {
+        public bool AutoPause { get; set; } = true;
+        public bool AutoTranslate { get; set; } = true;
+        public double FontSize { get; set; } = 30;
+        public double Volume { get; set; } = 80;
+        public string LastDir { get; set; } = "";
+
+        public static Settings Load()
+        {
+            try
+            {
+                if (File.Exists(AppPaths.SettingsFile))
+                    return JsonSerializer.Deserialize<Settings>(File.ReadAllText(AppPaths.SettingsFile)) ?? new Settings();
+            }
+            catch { }
+            return new Settings();
+        }
+        public void Save()
+        {
+            try { File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(this)); } catch { }
+        }
+    }
+
+    public class Cue
+    {
+        public double Start;
+        public double End;
+        public string Text = "";
+    }
+
+    public enum SubKind { None, Embedded, OcrEmbedded, External, AutoTranslate }
+
+    public class StreamInfo
+    {
+        public int Index;
+        public string Codec = "";
+        public string Lang = "";
+        public string Title = "";
+        public int Width;
+        public int Height;
+        public bool Forced;
+        public bool IsImage;
+    }
+
+    public class SubChoice
+    {
+        public SubKind Kind;
+        public StreamInfo Stream;
+        public string Path = "";
+        public string Lang = "";      // "en", "ar" or ""
+        public string Label = "";
+        public List<Cue> Cues;        // loaded cues (null until loaded)
+        public override string ToString() { return Label; }
+    }
+
+    public class PosBlock
+    {
+        public string Pos = "";
+        public List<string> Glosses = new();
+        public List<string> Examples = new();
+        public List<string> Syn = new();
+        public List<string> Ant = new();
+        public List<string> Ar = new();
+        public List<string> Forms = new();
+    }
+
+    public class DictResult
+    {
+        public string Query = "";
+        public string Lemma = "";
+        public string Ipa = "";
+        public string AudioUrl = "";
+        public bool Found;
+        public List<PosBlock> Blocks = new();
+        public List<string[]> Pairs = new();   // [en, ar] Tatoeba pairs
+
+        public string ArabicSummary(int max = 4)
+        {
+            var l = new List<string>();
+            foreach (var b in Blocks)
+                foreach (var a in b.Ar)
+                    if (!l.Contains(a)) l.Add(a);
+            return string.Join("، ", l.Take(max));
+        }
+        public string FirstGloss()
+        {
+            foreach (var b in Blocks) if (b.Glosses.Count > 0) return b.Glosses[0];
+            return "";
+        }
+        public string PrimaryPos() { return Blocks.Count > 0 ? Blocks[0].Pos : ""; }
+        public List<string> AllForms()
+        {
+            var l = new List<string>();
+            foreach (var b in Blocks) foreach (var f in b.Forms) if (!l.Contains(f)) l.Add(f);
+            return l;
+        }
+    }
+
+    public class VocabItem
+    {
+        public long Id;
+        public string Word = "";       // lemma, lowercase
+        public string Surface = "";    // form seen in the video
+        public string Pos = "";
+        public string Ipa = "";
+        public string Ar = "";
+        public string Definition = "";
+        public string ExampleEn = "";
+        public string ExampleAr = "";
+        public string Source = "";
+        public double VideoTime;
+        public string Added = "";
+        public double Interval;        // days
+        public double Ease = 2.5;
+        public string Due = "";        // yyyy-MM-dd HH:mm
+        public int Reps;
+        public int Lapses;
+    }
+
+    public static class Util
+    {
+        static readonly Regex Tags = new Regex(@"<[^>]+>|\{\\[^}]*\}", RegexOptions.Compiled);
+        static readonly Regex Spaces = new Regex(@"\s+", RegexOptions.Compiled);
+        public static readonly Regex ArabicTashkeel = new Regex("[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]", RegexOptions.Compiled);
+
+        public static string CleanSubText(string s)
+        {
+            s = Tags.Replace(s ?? "", "");
+            s = s.Replace("\\N", " ").Replace("\\n", " ").Replace("&nbsp;", " ").Replace("♪", "").Replace("&amp;", "&");
+            s = Spaces.Replace(s, " ").Trim();
+            return s;
+        }
+
+        public static double ArabicRatio(IEnumerable<Cue> cues)
+        {
+            int ar = 0, lat = 0, n = 0;
+            foreach (var c in cues)
+            {
+                foreach (var ch in c.Text)
+                {
+                    if (ch >= 0x0600 && ch <= 0x06FF) ar++;
+                    else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) lat++;
+                }
+                if (++n > 200) break;
+            }
+            return ar + lat == 0 ? 0 : (double)ar / (ar + lat);
+        }
+
+        public static string FmtTime(double sec)
+        {
+            if (sec < 0) sec = 0;
+            var t = TimeSpan.FromSeconds(sec);
+            return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+        }
+
+        public static string ShortHash(string s)
+        {
+            using var sha = System.Security.Cryptography.SHA1.Create();
+            var h = sha.ComputeHash(Encoding.UTF8.GetBytes(s));
+            return BitConverter.ToString(h, 0, 6).Replace("-", "").ToLowerInvariant();
+        }
+    }
+}
