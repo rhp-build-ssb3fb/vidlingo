@@ -1,0 +1,123 @@
+<Window x:Class="VidLingo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        Title="VidLingo - learn English from your videos" Width="1320" Height="780" MinWidth="980" MinHeight="560"
+        Background="#0F1117" AllowDrop="True" FontFamily="Segoe UI, Tahoma">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="SideCol" Width="380"/>
+        </Grid.ColumnDefinitions>
+
+        <vlc:VideoView x:Name="Video" Grid.Row="0" Grid.Column="0" Background="Black">
+            <Grid x:Name="Overlay" Background="#01000000">
+                <TextBlock x:Name="ToastTb" Foreground="White" Background="#AA000000" Padding="10,5" Margin="14" FontSize="14"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="600"/>
+                <TextBlock x:Name="Hint" Foreground="#99FFFFFF" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" Text="Open a video (MP4 / MKV) to start&#x0A;افتح فيديو لتبدأ"/>
+                <Border x:Name="SubBox" Background="#B0000000" CornerRadius="10" Padding="16,8" Margin="40,0,40,26"
+                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="SubEn" TextWrapping="Wrap" TextAlignment="Center" Foreground="White" FontSize="30"/>
+                        <TextBlock x:Name="SubAr" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FFE27A" FontSize="24"
+                                   FlowDirection="RightToLeft" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="PopupHost" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0" Visibility="Collapsed" Width="460"/>
+            </Grid>
+        </vlc:VideoView>
+
+        <Border x:Name="ControlsBar" Grid.Row="1" Grid.Column="0" Background="#171A24" Padding="10,8">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TimeNow" Foreground="White" Text="00:00" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Slider x:Name="Seek" Grid.Column="1" Minimum="0" Maximum="1000" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TimeTotal" Grid.Column="2" Foreground="#AAB" Text="00:00" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+                <WrapPanel Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center">
+                    <Button x:Name="BtnOpen" Style="{StaticResource Flat}" Content="Open"/>
+                    <Button x:Name="BtnPrev" Style="{StaticResource Flat}" Content="&#x23EE; Prev line" ToolTip="Previous subtitle (A)"/>
+                    <Button x:Name="BtnPlay" Style="{StaticResource Flat}" Content="&#x25B6; Play" Width="80"/>
+                    <Button x:Name="BtnNext" Style="{StaticResource Flat}" Content="Next line &#x23ED;" ToolTip="Next subtitle (D)"/>
+                    <Button x:Name="BtnReplay" Style="{StaticResource Flat}" Content="&#x21BA; Replay line" ToolTip="Replay current subtitle (R)"/>
+                    <TextBlock Foreground="#AAB" Text="Vol" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                    <Slider x:Name="Vol" Width="80" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center"/>
+                    <TextBlock Foreground="#AAB" Text="Audio" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                    <ComboBox x:Name="AudioBox" Width="130" DisplayMemberPath="Name"/>
+                    <TextBlock Foreground="#AAB" Text="English subs" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                    <ComboBox x:Name="EnBox" Width="190"/>
+                    <TextBlock Foreground="#AAB" Text="Arabic subs" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                    <ComboBox x:Name="ArBox" Width="190"/>
+                    <Button x:Name="BtnLoadSub" Style="{StaticResource Flat}" Content="+ SRT" ToolTip="Load an external subtitle file"/>
+                    <Button x:Name="BtnDelayM" Style="{StaticResource Flat}" Content="-0.5s" ToolTip="Subtitles earlier"/>
+                    <Button x:Name="BtnDelayP" Style="{StaticResource Flat}" Content="+0.5s" ToolTip="Subtitles later"/>
+                    <Button x:Name="BtnFontM" Style="{StaticResource Flat}" Content="A-"/>
+                    <Button x:Name="BtnFontP" Style="{StaticResource Flat}" Content="A+"/>
+                    <CheckBox x:Name="ChkPause" Content="Pause on word click" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0" IsChecked="True"/>
+                    <Button x:Name="BtnFull" Style="{StaticResource Flat}" Content="Fullscreen (F)"/>
+                    <Button x:Name="BtnSide" Style="{StaticResource Flat}" Content="Vocabulary"/>
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <Border x:Name="SidePanel" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Background="#EEF3F9">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="14,10,14,4">
+                    <TextBlock x:Name="PanelTitle" Text="المفضلة" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center">
+                        <TextBlock.Foreground>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#3FA9F5" Offset="0"/><GradientStop Color="#B15CF2" Offset="1"/>
+                            </LinearGradientBrush>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                    <Button x:Name="BtnCloseSide" Content="&#x2715;" Background="Transparent" Foreground="#555" HorizontalAlignment="Left" Style="{StaticResource Flat}" FontSize="16"/>
+                </Grid>
+                <StackPanel Grid.Row="1" Margin="14,0,14,6">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="NavSaved" Style="{StaticResource Flat}" Content="Saved words" Margin="2"/>
+                        <Button x:Name="NavDict" Style="{StaticResource Flat}" Content="Dictionary" Margin="2"/>
+                        <Button x:Name="NavReview" Style="{StaticResource Flat}" Content="Review" Margin="2"/>
+                    </StackPanel>
+                </StackPanel>
+                <Grid Grid.Row="2">
+                    <!-- Saved -->
+                    <Grid x:Name="SavedView">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+                            <Button x:Name="TabEn" Style="{StaticResource Flat}" Content="English" Padding="18,4"/>
+                            <Button x:Name="TabAr" Style="{StaticResource Flat}" Content="عربي" Padding="18,4"/>
+                        </StackPanel>
+                        <Grid Grid.Row="1" Margin="14,0,14,6">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="SavedSearch" Padding="6,4" FontSize="14"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                                <Button x:Name="ExAnki" Style="{StaticResource Flat}" Content="Anki" Background="#3B7DD8"/>
+                                <Button x:Name="ExXlsx" Style="{StaticResource Flat}" Content="Excel" Background="#1F8A4C"/>
+                                <Button x:Name="ExCsv" Style="{StaticResource Flat}" Content="CSV" Background="#777"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SavedHost" Margin="10,0,10,10"/></ScrollViewer>
+                    </Grid>
+                    <!-- Dictionary -->
+                    <Grid x:Name="DictView" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <TextBox x:Name="DictSearch" Margin="14,0,14,8" Padding="6,4" FontSize="15"/>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="DictHost" Margin="10,0,10,10"/></ScrollViewer>
+                    </Grid>
+                    <!-- Review -->
+                    <Grid x:Name="ReviewView" Visibility="Collapsed"><StackPanel x:Name="ReviewHost" Margin="14,6"/></Grid>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
