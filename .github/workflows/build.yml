@@ -50,6 +50,8 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/VidLingo.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -o out/app
+          dotnet publish ocr/VidLingoOcr.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -o out/app
+          if (-not (Test-Path out/app/VidLingoOcr.exe)) { throw "VidLingoOcr.exe missing" }
           if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) {
             Write-Host "libvlc missing from publish output, copying from NuGet package"
             $src = Get-ChildItem -Path $env:USERPROFILE\.nuget\packages\videolan.libvlc.windows -Recurse -Directory -Filter x64 | Select-Object -First 1
