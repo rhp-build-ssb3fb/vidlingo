@@ -1,0 +1,120 @@
+name: build
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read version
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build offline dictionary
+        shell: bash
+        run: |
+          pip install nltk
+          python -c "import nltk; nltk.download('wordnet')"
+          mkdir -p dl/tat
+          curl -L --fail --retry 5 -o dl/kaikki.jsonl https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl
+          for f in ara/ara-eng_links.tsv.bz2 ara/ara_sentences.tsv.bz2 eng/eng_sentences.tsv.bz2; do
+            curl -L --fail --retry 5 -o dl/tat/$(basename $f) https://downloads.tatoeba.org/exports/per_language/$f
+          done
+          python tools/build_dict.py dl/kaikki.jsonl dl/dict.db dl/tat
+          ls -la dl/dict.db
+          rm dl/kaikki.jsonl
+      - name: Download ffmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffx
+          New-Item -ItemType Directory -Force -Path ffmpeg | Out-Null
+          $bin = Get-ChildItem -Path ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $bin.FullName ffmpeg\ffmpeg.exe
+          Copy-Item (Join-Path $bin.DirectoryName 'ffprobe.exe') ffmpeg\ffprobe.exe
+          Get-ChildItem ffmpeg
+      - name: Publish app
+        shell: pwsh
+        run: |
+          dotnet publish src/VidLingo.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -o out/app
+          if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) {
+            Write-Host "libvlc missing from publish output, copying from NuGet package"
+            $src = Get-ChildItem -Path $env:USERPROFILE\.nuget\packages\videolan.libvlc.windows -Recurse -Directory -Filter x64 | Select-Object -First 1
+            New-Item -ItemType Directory -Force -Path out/app/libvlc/win-x64 | Out-Null
+            Copy-Item -Recurse -Force "$($src.FullName)\*" out/app/libvlc/win-x64\
+          }
+          if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) { throw "libvlc.dll not found" }
+          New-Item -ItemType Directory -Force -Path out/app/ffmpeg, out/app/data | Out-Null
+          Copy-Item ffmpeg\*.exe out/app/ffmpeg\
+          Copy-Item dl/dict.db out/app/data/dict.db
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app\
+      - name: Zip portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path out/app/* -DestinationPath "release/VidLingo-v$env:VER-win-x64-portable.zip" -CompressionLevel Optimal
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not available" }
+          $src = (Resolve-Path out/app).Path
+          $iss = @"
+          [Setup]
+          AppName=VidLingo
+          AppVersion=$env:VER
+          DefaultDirName={autopf}\VidLingo
+          DefaultGroupName=VidLingo
+          OutputDir=$((Resolve-Path release).Path)
+          OutputBaseFilename=VidLingo-Setup-v$env:VER
+          Compression=lzma2/fast
+          SolidCompression=no
+          ArchitecturesInstallIn64BitMode=x64compatible
+          ArchitecturesAllowed=x64compatible
+          PrivilegesRequired=lowest
+          PrivilegesRequiredOverridesAllowed=dialog
+          UninstallDisplayIcon={app}\VidLingo.exe
+          [Files]
+          Source: "$src\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+          [Icons]
+          Name: "{group}\VidLingo"; Filename: "{app}\VidLingo.exe"
+          Name: "{autodesktop}\VidLingo"; Filename: "{app}\VidLingo.exe"
+          [Run]
+          Filename: "{app}\VidLingo.exe"; Description: "Launch VidLingo"; Flags: nowait postinstall skipifsilent
+          "@
+          $iss = ($iss -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
+          Set-Content -Path installer.iss -Value $iss -Encoding utf8
+          & $iscc installer.iss
+          Get-ChildItem release
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = @"
+          **UNTESTED on Windows.** This build was produced by GitHub Actions and has never been run on a real Windows machine. Please test and report problems.
+
+          - ``VidLingo-Setup-v$env:VER.exe``: installer (if present; the portable zip always is).
+          - ``VidLingo-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingo.exe``.
+
+          Includes LibVLC, ffmpeg and an offline English-Arabic dictionary. See README and THIRD_PARTY_NOTICES.md for licences (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
+          "@
+          $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          $files = Get-ChildItem release | ForEach-Object { $_.FullName }
+          gh release create "v$env:VER" $files --title "VidLingo v$env:VER (untested on Windows)" --notes-file notes.md
