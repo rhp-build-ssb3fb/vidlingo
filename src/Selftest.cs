@@ -225,6 +225,17 @@ namespace VidLingo
                 finally { Packs.CustomRoot = oldCustom; }
             });
 
+            Check("syllables: split keeps every letter in order", () =>
+            {
+                var parts = Syll.Split("dictionary");
+                Require(parts.Count >= 2, "no syllable break found in dictionary");
+                RequireEq(string.Concat(parts), "dictionary", "the split must keep every letter");
+                RequireEq(Syll.Split("cat").Count, 1, "a three letter word stays whole");
+                var dotted = Syll.WithDots("water", null);
+                Require(dotted.Contains("\u00B7") || dotted == "water", "the dotted headword is broken: " + dotted);
+                Console.WriteLine("syllables: dictionary -> " + string.Join("\u00B7", parts) + ", water -> " + dotted);
+            });
+
             Check("culture: ar-EG process culture does not break parsing or formatting", () =>
             {
                 var ar = new CultureInfo("ar-EG");
