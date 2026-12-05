@@ -84,8 +84,19 @@ namespace VidLingo
         // ---------- Anki .apkg ----------
         static string H(string s) { return System.Net.WebUtility.HtmlEncode(s ?? ""); }
 
-        public static void Apkg(List<VocabItem> items, string path, string deckName = "VidLingo English")
+        // Media placeholders only resolve when the deck has those fields, so Anki leaves them empty otherwise.
+        const string MediaHtml = "<div class='shot'>{{Image}}</div><div class='snd'>{{Audio}}</div>";
+
+        /// <summary>A screenshot and an audio clip cut from the source video for one saved word.</summary>
+        public class MediaClip
         {
+            public string Image = "";
+            public string Audio = "";
+        }
+
+        public static void Apkg(List<VocabItem> items, string path, string deckName = "VidLingo English", Dictionary<string, MediaClip> media = null)
+        {
+            bool withMedia = media != null && media.Count > 0;
             string tmp = Path.Combine(Path.GetTempPath(), "vidlingo_" + Guid.NewGuid().ToString("N") + ".anki2");
             long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             long nowS = nowMs / 1000;
@@ -102,17 +113,19 @@ namespace VidLingo
                     cmd.ExecuteNonQuery();
                 }
                 Exec(Schema);
-                var fields = new[] { "Word", "IPA", "POS", "Arabic", "Definition", "Example", "ExampleAr", "Source" };
+                var fields = withMedia
+                    ? new[] { "Word", "IPA", "POS", "Arabic", "Definition", "Example", "ExampleAr", "Source", "Image", "Audio" }
+                    : new[] { "Word", "IPA", "POS", "Arabic", "Definition", "Example", "ExampleAr", "Source" };
                 var flds = new JsonArray();
                 for (int i = 0; i < fields.Length; i++)
                     flds.Add(new JsonObject { ["name"] = fields[i], ["ord"] = i, ["font"] = "Arial", ["size"] = 20, ["media"] = new JsonArray(), ["rtl"] = false, ["sticky"] = false });
                 string css = ".card{font-family:Arial,Tahoma,sans-serif;font-size:22px;text-align:center;color:#222;background:#fff}.ar{direction:rtl;font-size:28px;color:#0b6b3a}.ipa{color:#777;font-size:16px}.pos{color:#7a5cff;font-size:14px}.ex{font-size:16px;color:#444;margin-top:10px}.def{font-size:16px;color:#555;margin-top:8px}";
                 var tmpl = new JsonArray {
                     new JsonObject { ["name"] = "English to Arabic", ["ord"] = 0, ["qfmt"] = "<div style='font-size:34px'><b>{{Word}}</b></div><div class='ipa'>{{IPA}}</div><div class='pos'>{{POS}}</div>",
-                        ["afmt"] = "{{FrontSide}}<hr id=answer><div class='ar'>{{Arabic}}</div><div class='def'>{{Definition}}</div><div class='ex'>{{Example}}<br>{{ExampleAr}}</div><div class='ipa'>{{Source}}</div>",
+                        ["afmt"] = "{{FrontSide}}<hr id=answer><div class='ar'>{{Arabic}}</div><div class='def'>{{Definition}}</div><div class='ex'>{{Example}}<br>{{ExampleAr}}</div>" + MediaHtml + "<div class='ipa'>{{Source}}</div>",
                         ["bqfmt"] = "", ["bafmt"] = "", ["did"] = null, ["bfont"] = "", ["bsize"] = 0 },
                     new JsonObject { ["name"] = "Arabic to English", ["ord"] = 1, ["qfmt"] = "<div class='ar'>{{Arabic}}</div>",
-                        ["afmt"] = "{{FrontSide}}<hr id=answer><div style='font-size:34px'><b>{{Word}}</b></div><div class='ipa'>{{IPA}}</div><div class='def'>{{Definition}}</div><div class='ex'>{{Example}}</div>",
+                        ["afmt"] = "{{FrontSide}}<hr id=answer><div style='font-size:34px'><b>{{Word}}</b></div><div class='ipa'>{{IPA}}</div><div class='def'>{{Definition}}</div><div class='ex'>{{Example}}</div>" + MediaHtml,
                         ["bqfmt"] = "", ["bafmt"] = "", ["did"] = null, ["bfont"] = "", ["bsize"] = 0 }
                 };
                 var model = new JsonObject
@@ -139,7 +152,13 @@ namespace VidLingo
                 int due = 0;
                 foreach (var v in items)
                 {
-                    var f = new[] { H(v.Word), H(v.Ipa), H(v.Pos), H(v.Ar), H(v.Definition), H(v.ExampleEn), H(v.ExampleAr), H(v.Source) };
+                    MediaClip mc = null;
+                    if (withMedia) media.TryGetValue((v.Word ?? "").ToLowerInvariant(), out mc);
+                    string img = mc != null && mc.Image.Length > 0 ? "<img src=\"" + mc.Image + "\">" : "";
+                    string snd = mc != null && mc.Audio.Length > 0 ? "[sound:" + mc.Audio + "]" : "";
+                    var f = withMedia
+                        ? new[] { H(v.Word), H(v.Ipa), H(v.Pos), H(v.Ar), H(v.Definition), H(v.ExampleEn), H(v.ExampleAr), H(v.Source), img, snd }
+                        : new[] { H(v.Word), H(v.Ipa), H(v.Pos), H(v.Ar), H(v.Definition), H(v.ExampleEn), H(v.ExampleAr), H(v.Source) };
                     string flds2 = string.Join("\u001f", f);
                     string guid = Convert.ToBase64String(Compat.Sha1(Encoding.UTF8.GetBytes("vidlingo:" + v.Word))).Substring(0, 10).Replace('+', 'a').Replace('/', 'b');
                     long csum = Convert.ToInt64(Compat.Hex(Compat.Sha1(Encoding.UTF8.GetBytes(f[0]))).Substring(0, 8), 16);
@@ -162,9 +181,25 @@ namespace VidLingo
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
             {
                 zip.CreateEntryFromFile(tmp, "collection.anki2");
+                var mediaMap = new JsonObject();
+                int mi = 0;
+                if (withMedia)
+                {
+                    foreach (var kv in media)
+                    {
+                        foreach (var file in new[] { kv.Value.Image, kv.Value.Audio })
+                        {
+                            if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+                            string name = mi + Path.GetExtension(file).ToLowerInvariant();
+                            mediaMap[mi.ToString()] = Path.GetFileName(file);
+                            zip.CreateEntryFromFile(file, name, System.IO.Compression.CompressionLevel.NoCompression);
+                            mi++;
+                        }
+                    }
+                }
                 var e = zip.CreateEntry("media");
                 using var w = new StreamWriter(e.Open());
-                w.Write("{}");
+                w.Write(mediaMap.ToJsonString());
             }
             try { File.Delete(tmp); } catch { }
         }
