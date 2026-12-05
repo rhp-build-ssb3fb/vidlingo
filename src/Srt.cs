@@ -19,7 +19,8 @@ namespace VidLingo
         static double T(string h, string m, string s, string ms)
         {
             ms = ms.PadRight(3, '0');
-            return int.Parse(h) * 3600 + int.Parse(m) * 60 + int.Parse(s) + int.Parse(ms) / 1000.0;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return int.Parse(h, ci) * 3600 + int.Parse(m, ci) * 60 + int.Parse(s, ci) + int.Parse(ms, ci) / 1000.0;
         }
 
         public static string ReadText(string path, string langHint)
@@ -90,7 +91,7 @@ namespace VidLingo
             int n = 1;
             foreach (var c in cues)
             {
-                sb.AppendLine((n++).ToString());
+                sb.AppendLine((n++).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 sb.AppendLine(F(c.Start) + " --> " + F(c.End));
                 sb.AppendLine(c.Text);
                 sb.AppendLine();
