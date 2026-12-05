@@ -74,6 +74,7 @@ namespace VidLingo
 
             SubEn.FontSize = _set.FontSize; SubAr.FontSize = Math.Round(_set.FontSize * 0.8);
             ChkPause.IsChecked = _set.AutoPause;
+            ChkKaraoke.IsChecked = _set.Karaoke;
             Vol.Value = _set.Volume;
             if (_mp != null) _mp.Volume = (int)_set.Volume;
 
@@ -193,6 +194,7 @@ namespace VidLingo
                 catch { }
             }
             UpdateSubtitle(now + _offset);
+            Karaoke(now + _offset);
             TickExtra(now);
         }
 
@@ -287,8 +289,9 @@ namespace VidLingo
             string ar = idx >= 0 ? ArabicFor(_en[idx]) : "";
             if (idx == _curEn && ar == _curArText) return;
             _curEn = idx; _curArText = ar;
-            if (idx < 0 || !_subsVisible) { SubBox.Visibility = Visibility.Collapsed; return; }
+            if (idx < 0 || !_subsVisible) { SetCueWindow(0, 0); SubBox.Visibility = Visibility.Collapsed; return; }
             RenderEnglish(_en[idx].Text);
+            SetCueWindow(_en[idx].Start, _en[idx].End);
             SubAr.Text = ar;
             SubAr.Visibility = ar.Length > 0 && _set.ShowAr ? Visibility.Visible : Visibility.Collapsed;
             SubBox.Visibility = Visibility.Visible;
