@@ -36,21 +36,29 @@ jobs:
           python tools/build_dict.py dl/kaikki.jsonl dl/dict.db dl/tat
           ls -la dl/dict.db
           rm dl/kaikki.jsonl
-      - name: Download ffmpeg
+      - name: Download ffmpeg (LGPL shared build, small)
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile ffmpeg.zip
+          $ok = $false
+          foreach ($name in 'ffmpeg-master-latest-win64-lgpl-shared.zip','ffmpeg-master-latest-win64-gpl-shared.zip') {
+            try {
+              Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name" -OutFile ffmpeg.zip
+              $ok = $true; Write-Host "Using $name"; break
+            } catch { Write-Host "Could not download $name" }
+          }
+          if (-not $ok) { throw "ffmpeg download failed" }
           Expand-Archive ffmpeg.zip -DestinationPath ffx
           New-Item -ItemType Directory -Force -Path ffmpeg | Out-Null
-          $bin = Get-ChildItem -Path ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          Copy-Item $bin.FullName ffmpeg\ffmpeg.exe
-          Copy-Item (Join-Path $bin.DirectoryName 'ffprobe.exe') ffmpeg\ffprobe.exe
-          Get-ChildItem ffmpeg
+          $bin = (Get-ChildItem -Path ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          Copy-Item (Join-Path $bin 'ffmpeg.exe') ffmpeg\
+          Copy-Item (Join-Path $bin 'ffprobe.exe') ffmpeg\
+          Copy-Item (Join-Path $bin '*.dll') ffmpeg\
+          Get-ChildItem ffmpeg | Select-Object Name, Length
       - name: Publish app
         shell: pwsh
         run: |
-          dotnet publish src/VidLingo.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -o out/app
-          dotnet publish ocr/VidLingoOcr.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -o out/app
+          dotnet publish src/VidLingo.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -p:DebugType=none -p:DebugSymbols=false -o out/app
+          dotnet publish ocr/VidLingoOcr.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -p:DebugType=none -p:DebugSymbols=false -o out/app
           if (-not (Test-Path out/app/VidLingoOcr.exe)) { throw "VidLingoOcr.exe missing" }
           if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) {
             Write-Host "libvlc missing from publish output, copying from NuGet package"
@@ -59,15 +67,25 @@ jobs:
             Copy-Item -Recurse -Force "$($src.FullName)\*" out/app/libvlc/win-x64\
           }
           if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) { throw "libvlc.dll not found" }
+          # size: the 32-bit LibVLC copy and unused LibVLC parts are not needed
+          Remove-Item -Recurse -Force out/app/libvlc/win-x86 -ErrorAction SilentlyContinue
+          foreach ($d in 'lua','locale','hrtfs') { Remove-Item -Recurse -Force "out/app/libvlc/win-x64/$d" -ErrorAction SilentlyContinue }
+          foreach ($d in 'visualization','lua','stream_out','services_discovery') { Remove-Item -Recurse -Force "out/app/libvlc/win-x64/plugins/$d" -ErrorAction SilentlyContinue }
+          Remove-Item -Force out/app/libvlc/win-x64/plugins/plugins.dat -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path out/app/ffmpeg, out/app/data | Out-Null
-          Copy-Item ffmpeg\*.exe out/app/ffmpeg\
+          Copy-Item ffmpeg\* out/app/ffmpeg\
           Copy-Item dl/dict.db out/app/data/dict.db
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app\
       - name: Zip portable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          Compress-Archive -Path out/app/* -DestinationPath "release/VidLingo-v$env:VER-win-x64-portable.zip" -CompressionLevel Optimal
+          $zip = (Resolve-Path release).Path + "\VidLingo-v$env:VER-win-x64-portable.zip"
+          $7z = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $7z -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) { $7z = "C:\Program Files\7-Zip\7z.exe" }
+          if ($7z) { Push-Location out/app; & $7z a -tzip -mx=9 -mfb=258 $zip * | Out-Null; Pop-Location }
+          else { Compress-Archive -Path out/app/* -DestinationPath $zip -CompressionLevel Optimal }
+          Get-ChildItem release
       - name: Installer (Inno Setup)
         shell: pwsh
         continue-on-error: true
@@ -84,8 +102,8 @@ jobs:
           DefaultGroupName=VidLingo
           OutputDir=$((Resolve-Path release).Path)
           OutputBaseFilename=VidLingo-Setup-v$env:VER
-          Compression=lzma2/fast
-          SolidCompression=no
+          Compression=lzma2/max
+          SolidCompression=yes
           ArchitecturesInstallIn64BitMode=x64compatible
           ArchitecturesAllowed=x64compatible
           PrivilegesRequired=lowest
@@ -114,7 +132,7 @@ jobs:
           - ``VidLingo-Setup-v$env:VER.exe``: installer (if present; the portable zip always is).
           - ``VidLingo-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingo.exe``.
 
-          Includes LibVLC, ffmpeg and an offline English-Arabic dictionary. See README and THIRD_PARTY_NOTICES.md for licences (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
+          Includes LibVLC, ffmpeg (LGPL build) and an offline English-Arabic dictionary. See README and THIRD_PARTY_NOTICES.md for licences (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
