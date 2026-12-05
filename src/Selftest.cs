@@ -47,6 +47,7 @@ namespace VidLingo
 
         static int RunCore(string reportPath)
         {
+            try { File.WriteAllText(reportPath, "self-test started " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture) + Environment.NewLine); } catch { }
             _dir = Path.Combine(Path.GetTempPath(), "vidlingo-selftest-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_dir);
             Lines.Add("VidLingo self-test " + Packs.Version + "  " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
