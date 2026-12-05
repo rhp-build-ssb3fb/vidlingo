@@ -37,10 +37,9 @@ namespace VidLingo
             {
                 try
                 {
-                    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
                     return Encoding.GetEncoding(langHint == "ar" ? 1256 : 1252).GetString(bytes);
                 }
-                catch { return Encoding.Latin1.GetString(bytes); }
+                catch { return Compat.Latin1.GetString(bytes); }
             }
         }
 
