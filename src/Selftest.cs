@@ -383,7 +383,32 @@ Water the garden slowly so the soil can drink.
                 w.ShowInTaskbar = false;
                 w.Show();
                 w.UpdateLayout();
-                if (cardWord != null) { w.SelfTestOpenCard(cardWord); w.UpdateLayout(); }
+                if (cardWord != null)
+                {
+                    w.SelfTestOpenCard(cardWord);
+                    w.UpdateLayout();
+                    // The card is an overlay inside the window; capture it on its own so the picture
+                    // proves the dotted headword, the pos badge and the card icons in pixels.
+                    var host = w.SelfTestPopup();
+                    var child = host == null ? null : host.Child as FrameworkElement;
+                    Console.WriteLine("card overlay: host " + (host == null ? "null" : host.Visibility.ToString())
+                        + ", child " + (child == null ? "null" : child.GetType().Name));
+                    if (child != null)
+                    {
+                        const int cw = 460;
+                        child.Measure(new Size(cw, double.PositiveInfinity));
+                        double ch = Math.Max(240, child.DesiredSize.Height);
+                        child.Arrange(new Rect(0, 0, cw, ch));
+                        child.UpdateLayout();
+                        var cbmp = new RenderTargetBitmap(cw, (int)Math.Ceiling(ch), 96, 96, PixelFormats.Pbgra32);
+                        cbmp.Render(child);
+                        var cenc = new PngBitmapEncoder();
+                        cenc.Frames.Add(BitmapFrame.Create(cbmp));
+                        string cpath = Path.Combine(outDir, "card-" + (int)width + ".png");
+                        using (var cfs = File.Create(cpath)) cenc.Save(cfs);
+                        Console.WriteLine("rendered " + cpath + " (" + new FileInfo(cpath).Length + " bytes)");
+                    }
+                }
                 var root = (FrameworkElement)w.Content;
                 root.Measure(new Size(width, 780));
                 root.Arrange(new Rect(0, 0, width, 780));
