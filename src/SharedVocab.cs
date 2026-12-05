@@ -190,7 +190,7 @@ namespace VidLingo
                     string word = parts[0].Trim();
                     if (word.Length == 0) continue;
                     long ms = NowMs();
-                    if (parts.Length > 2) { DateTime dt; if (DateTime.TryParse(parts[2], out dt)) ms = new DateTimeOffset(dt.ToUniversalTime()).ToUnixTimeMilliseconds(); }
+                    if (parts.Length > 2) { DateTime dt; if (DateTime.TryParse(parts[2], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dt)) ms = new DateTimeOffset(dt.ToUniversalTime()).ToUnixTimeMilliseconds(); }
                     var k = Key(word, "en");
                     if (all.ContainsKey(k)) continue;
                     all[k] = new SharedWord { Word = word, Lang = "en", Saved = true, State = None, Ar = parts.Length > 1 ? parts[1].Trim() : "", Added = ms, Updated = ms };
