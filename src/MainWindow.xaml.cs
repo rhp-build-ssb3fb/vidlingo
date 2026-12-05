@@ -90,6 +90,7 @@ namespace VidLingo
             ChkKaraoke.IsChecked = _set.Karaoke;
             RefreshWand();
             BtnWand.Click += (s, a) => ToggleWand();
+            BtnLearn.Click += (s, a) => OpenLearn();
             Vol.Value = _set.Volume;
             if (_mp != null) _mp.Volume = (int)_set.Volume;
 
