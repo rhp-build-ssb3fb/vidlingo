@@ -63,7 +63,7 @@ namespace VidLingo
         public LearnForm(DictDb d)
         {
             dict = d;
-            Title = "VidLingo Learn - read a text as a lesson";
+            Title = "VidLingo Learn - a video, a text or a subtitle file as a lesson";
             Width = 1280; Height = 820; MinWidth = 900; MinHeight = 560;
             Background = Bg; FontFamily = new FontFamily("Segoe UI, Tahoma");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -81,7 +81,7 @@ namespace VidLingo
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 10, 10, 10) };
             brand.Children.Add(new TextBlock { Text = "Learn", Foreground = Text, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            brand.Children.Add(new TextBlock { Text = "  read a text, sentence by sentence", Foreground = Dim, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 0, 0) });
+            brand.Children.Add(new TextBlock { Text = "  a video, a text or a subtitle file, line by line", Foreground = Dim, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 0, 0) });
             head.Children.Add(brand);
 
             lessonTitle.Text = "No lesson open";
@@ -91,7 +91,7 @@ namespace VidLingo
             head.Children.Add(lessonTitle);
 
             var acts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 12, 8) };
-            var open = new Button { Content = "Open text or subtitles", Padding = new Thickness(12, 6, 12, 6) };
+            var open = new Button { Content = "Open a video or subtitles", Padding = new Thickness(12, 6, 12, 6) };
             open.Click += (o, e) => OpenDialog();
             acts.Children.Add(open);
             status.Foreground = Dim; status.FontSize = 12; status.VerticalAlignment = VerticalAlignment.Center; status.Margin = new Thickness(12, 0, 0, 0);
@@ -104,6 +104,9 @@ namespace VidLingo
             list.Background = Panel; list.BorderThickness = new Thickness(0);
             list.Foreground = Text;
             list.SelectionChanged += (o, e) => { if (list.SelectedIndex >= 0) ShowBlock(list.SelectedIndex); };
+            // A sentence the learner cannot read to the end is worse than a taller row: the list
+            // wraps instead of scrolling sideways.
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             var left = new DockPanel { Margin = new Thickness(10, 10, 6, 10) };
             var leftHead = new TextBlock { Text = "BLOCKS", Foreground = Dim, FontSize = 11, FontWeight = FontWeights.Bold, Margin = new Thickness(4, 0, 0, 6) };
             DockPanel.SetDock(leftHead, Dock.Top);
@@ -147,7 +150,7 @@ namespace VidLingo
             lines.Children.Clear();
             lines.Children.Add(new TextBlock
             {
-                Text = "Open a text file (.txt) or a subtitle file (.srt, .vtt, .ass) to turn it into a lesson.\nافتح ملف نص أو ترجمة لتحويله إلى درس.",
+                Text = "Open a video, a text file (.txt) or a subtitle file (.srt, .vtt, .ass) to turn it into a lesson.\nA video gives up its text from its subtitle track, or from the words on the picture.\nافتح ملف فيديو أو نص أو ترجمة لتحويله إلى درس.",
                 Foreground = Dim, FontSize = 15, TextWrapping = TextWrapping.Wrap, LineHeight = 26
             });
         }
@@ -380,14 +383,14 @@ namespace VidLingo
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock
             {
-                Text = b.En, Foreground = Text, FontSize = 13, TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight
+                Text = b.En, Foreground = Text, FontSize = 13, TextWrapping = TextWrapping.Wrap,
+                FlowDirection = FlowDirection.LeftToRight
             });
             sp.Children.Add(new TextBlock
             {
                 Text = b.Ar.Length > 0 ? b.Ar : "Arabic pending",
-                Foreground = b.Ar.Length > 0 ? Gold : Dim, FontSize = 12, TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.RightToLeft,
+                Foreground = b.Ar.Length > 0 ? Gold : Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                FlowDirection = FlowDirection.RightToLeft,
                 TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 2, 0, 0)
             });
             var it = new ListBoxItem { Content = sp, Padding = new Thickness(10, 7, 10, 7), Background = Panel, Foreground = Text, Margin = new Thickness(0, 0, 0, 3) };
@@ -462,7 +465,7 @@ namespace VidLingo
                     var sp = new StackPanel { Orientation = Orientation.Horizontal };
                     sp.Children.Add(new TextBlock { Text = w, Foreground = Text, FontSize = 13 });
                     var ar = Gloss(w);
-                    if (ar.Length > 0) sp.Children.Add(new TextBlock { Text = "  " + ar, Foreground = Dim, FontSize = 12, FlowDirection = FlowDirection.RightToLeft });
+                    if (ar.Length > 0) sp.Children.Add(new TextBlock { Text = ar, Foreground = Dim, FontSize = 12, FlowDirection = FlowDirection.RightToLeft, Margin = new Thickness(7, 0, 0, 0) });
                     chip.Child = sp;
                     chip.Cursor = System.Windows.Input.Cursors.Hand;
                     chip.ToolTip = "Look up " + w;
@@ -486,14 +489,49 @@ namespace VidLingo
 
         string Gloss(string w)
         {
+            var ar = GlossOne(w);
+            if (ar.Length > 0) return ar;
+            // planted and needs are not headwords; their base is what the dictionary has.
+            foreach (var b in Bases(w))
+            {
+                ar = GlossOne(b);
+                if (ar.Length > 0) return ar;
+            }
+            return "";
+        }
+
+        string GlossOne(string w)
+        {
             try
             {
-                if (dict == null) return "";
+                if (dict == null || string.IsNullOrEmpty(w)) return "";
                 var r = dict.Lookup(w);
                 if (r == null || !r.Found) return "";
                 return r.ArabicSummary(2);
             }
             catch { return ""; }
+        }
+
+        static IEnumerable<string> Bases(string w)
+        {
+            if (w.Length > 4 && w.EndsWith("ies")) yield return w.Substring(0, w.Length - 3) + "y";
+            if (w.Length > 3 && w.EndsWith("es")) yield return w.Substring(0, w.Length - 2);
+            if (w.Length > 3 && w.EndsWith("s")) yield return w.Substring(0, w.Length - 1);
+            if (w.Length > 4 && w.EndsWith("ed"))
+            {
+                var b = w.Substring(0, w.Length - 2);
+                yield return b;
+                yield return b + "e";
+                if (b.Length > 2 && b[b.Length - 1] == b[b.Length - 2]) yield return b.Substring(0, b.Length - 1);
+            }
+            if (w.Length > 5 && w.EndsWith("ing"))
+            {
+                var b = w.Substring(0, w.Length - 3);
+                yield return b;
+                yield return b + "e";
+                if (b.Length > 2 && b[b.Length - 1] == b[b.Length - 2]) yield return b.Substring(0, b.Length - 1);
+            }
+            if (w.Length > 5 && w.EndsWith("ly")) yield return w.Substring(0, w.Length - 2);
         }
 
         static IEnumerable<string> Words(string s)
