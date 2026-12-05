@@ -204,6 +204,32 @@ jobs:
           Write-Host "self-test exit code: $code"
           if (-not $finished) { throw "self-test did not finish in 10 minutes" }
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
+      - name: Make a sample video for the Learn render
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force -Path out/render | Out-Null
+          $ff = (Resolve-Path packs/ffmpeg/ffmpeg.exe).Path
+          # The app looks for its tools in its pack folder, so give it the same ffmpeg it was built with.
+          $ffPack = Join-Path $env:APPDATA 'VidLingoDictionaries\packs\ffmpeg'
+          New-Item -ItemType Directory -Force -Path $ffPack | Out-Null
+          Copy-Item packs/ffmpeg/* $ffPack -Recurse -Force
+          $srt = "out/render/lesson-sample.srt"
+          @(
+            '1','00:00:00,400 --> 00:00:02,600','Our garden needs water every morning in summer.','',
+            '2','00:00:02,800 --> 00:00:05,200','The soil dries quickly when the wind is strong.','',
+            '3','00:00:05,400 --> 00:00:07,800','We planted seeds near the wall last week.',''
+          ) | Set-Content -Encoding utf8 $srt
+          $mp4 = "out/render/lesson-sample.mp4"
+          & $ff -hide_banner -y -v error -f lavfi -i "color=c=0x1E2230:s=640x360:r=25" -t 8 -i $srt -map 0:v -map 1:0 -c:v libx264 -pix_fmt yuv420p -c:s mov_text -metadata:s:s:0 language=eng $mp4
+          if (-not (Test-Path $mp4)) {
+            Write-Host "libx264 not available, trying mpeg4"
+            & $ff -hide_banner -y -v error -f lavfi -i "color=c=0x1E2230:s=640x360:r=25" -t 8 -i $srt -map 0:v -map 1:0 -c:v mpeg4 -c:s mov_text $mp4
+          }
+          if (Test-Path $mp4) { Write-Host ("sample video: " + (Get-Item $mp4).Length + " bytes") } else { Write-Host "SAMPLE VIDEO NOT CREATED" }
+          & $ff -hide_banner -v error -show_streams -print_format json $mp4 | Select-String codec_name
+
       - name: Render the window offscreen
         if: ${{ !cancelled() }}
         shell: pwsh
