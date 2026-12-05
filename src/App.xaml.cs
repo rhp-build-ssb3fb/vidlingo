@@ -42,7 +42,6 @@ namespace VidLingo
                 string a = e.Args[i];
                 if (a == "--selftest")
                 {
-                    StartupUri = null;
                     string rep = i + 1 < e.Args.Length ? e.Args[i + 1] : "selftest.txt";
                     int code = Selftest.Run(rep);
                     Environment.Exit(code);
@@ -50,7 +49,6 @@ namespace VidLingo
                 }
                 if (a == "--render")
                 {
-                    StartupUri = null;
                     string dir = i + 1 < e.Args.Length ? e.Args[i + 1] : "render";
                     int code = Selftest.Render(dir);
                     Environment.Exit(code);
