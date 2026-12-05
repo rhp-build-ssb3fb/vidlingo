@@ -34,40 +34,66 @@
 
         <Border x:Name="ControlsBar" Grid.Row="1" Grid.Column="0" Background="#171A24" Padding="10,8">
             <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="TimeNow" Foreground="White" Text="00:00" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Slider x:Name="Seek" Grid.Column="1" Minimum="0" Maximum="1000" IsMoveToPointEnabled="True" VerticalAlignment="Center"/>
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <Border x:Name="ABMark" Height="6" Background="#99FFB300" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" Margin="0"/>
+                        <Slider x:Name="Seek" Minimum="0" Maximum="1000" IsMoveToPointEnabled="True" Focusable="False" VerticalAlignment="Center"/>
+                    </Grid>
                     <TextBlock x:Name="TimeTotal" Grid.Column="2" Foreground="#AAB" Text="00:00" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
                 <WrapPanel Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center">
-                    <Button x:Name="BtnOpen" Style="{StaticResource Flat}" Content="Open"/>
-                    <Button x:Name="BtnPrev" Style="{StaticResource Flat}" Content="&#x23EE; Prev line" ToolTip="Previous subtitle (A)"/>
-                    <Button x:Name="BtnPlay" Style="{StaticResource Flat}" Content="&#x25B6; Play" Width="80"/>
-                    <Button x:Name="BtnNext" Style="{StaticResource Flat}" Content="Next line &#x23ED;" ToolTip="Next subtitle (D)"/>
-                    <Button x:Name="BtnReplay" Style="{StaticResource Flat}" Content="&#x21BA; Replay line" ToolTip="Replay current subtitle (R)"/>
-                    <TextBlock Foreground="#AAB" Text="Vol" VerticalAlignment="Center" Margin="10,0,4,0"/>
-                    <Slider x:Name="Vol" Width="80" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center"/>
-                    <TextBlock Foreground="#AAB" Text="Audio" VerticalAlignment="Center" Margin="12,0,4,0"/>
-                    <ComboBox x:Name="AudioBox" Width="130" DisplayMemberPath="Name"/>
-                    <TextBlock Foreground="#AAB" Text="English subs" VerticalAlignment="Center" Margin="12,0,4,0"/>
-                    <ComboBox x:Name="EnBox" Width="190"/>
-                    <TextBlock Foreground="#AAB" Text="Arabic subs" VerticalAlignment="Center" Margin="12,0,4,0"/>
-                    <ComboBox x:Name="ArBox" Width="190"/>
-                    <Button x:Name="BtnLoadSub" Style="{StaticResource Flat}" Content="+ SRT" ToolTip="Load an external subtitle file"/>
-                    <Button x:Name="BtnDelayM" Style="{StaticResource Flat}" Content="-0.5s" ToolTip="Subtitles earlier"/>
-                    <Button x:Name="BtnDelayP" Style="{StaticResource Flat}" Content="+0.5s" ToolTip="Subtitles later"/>
-                    <Button x:Name="BtnFontM" Style="{StaticResource Flat}" Content="A-"/>
-                    <Button x:Name="BtnFontP" Style="{StaticResource Flat}" Content="A+"/>
-                    <CheckBox x:Name="ChkPause" Content="Pause on word click" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0" IsChecked="True"/>
-                    <Button x:Name="BtnFull" Style="{StaticResource Flat}" Content="Fullscreen (F)"/>
-                    <Button x:Name="BtnSide" Style="{StaticResource Flat}" Content="Vocabulary"/>
+                    <Button x:Name="BtnPrevFile" Style="{StaticResource Flat}" Content="&#x23EE;" ToolTip="Previous video (PageUp)"/>
+                    <Button x:Name="BtnB30" Style="{StaticResource Flat}" Content="-30" ToolTip="Back 30 s (Ctrl+Left)"/>
+                    <Button x:Name="BtnB10" Style="{StaticResource Flat}" Content="-10" ToolTip="Back 10 s (Shift+Left)"/>
+                    <Button x:Name="BtnB5" Style="{StaticResource Flat}" Content="-5" ToolTip="Back 5 s (Left)"/>
+                    <Button x:Name="BtnPlay" Style="{StaticResource Flat}" Content="&#x25B6; Play" Width="80" ToolTip="Play / pause (Space)"/>
+                    <Button x:Name="BtnF5" Style="{StaticResource Flat}" Content="+5" ToolTip="Forward 5 s (Right)"/>
+                    <Button x:Name="BtnF10" Style="{StaticResource Flat}" Content="+10" ToolTip="Forward 10 s (Shift+Right)"/>
+                    <Button x:Name="BtnF30" Style="{StaticResource Flat}" Content="+30" ToolTip="Forward 30 s (Ctrl+Right)"/>
+                    <Button x:Name="BtnNextFile" Style="{StaticResource Flat}" Content="&#x23ED;" ToolTip="Next video (PageDown)"/>
+                    <Button x:Name="BtnPrev" Style="{StaticResource Flat}" Content="&#x25C0; Line" Margin="12,0,2,0" ToolTip="Previous subtitle line (A)"/>
+                    <Button x:Name="BtnReplay" Style="{StaticResource Flat}" Content="&#x21BA; Replay line" ToolTip="Replay current subtitle line (R)"/>
+                    <Button x:Name="BtnNext" Style="{StaticResource Flat}" Content="Line &#x25B6;" ToolTip="Next subtitle line (D)"/>
+                    <TextBlock Foreground="#AAB" Text="Speed" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                    <ComboBox x:Name="SpeedBox" Width="66" Focusable="False" ToolTip="Playback speed ( [ slower, ] faster, \ reset )"/>
+                    <Button x:Name="BtnMute" Style="{StaticResource Flat}" Content="Vol" Margin="12,0,2,0" ToolTip="Mute (M)"/>
+                    <Slider x:Name="Vol" Width="80" Minimum="0" Maximum="150" Value="80" Focusable="False" VerticalAlignment="Center" ToolTip="Volume (Up / Down / mouse wheel)"/>
+                </WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,8,0,0" VerticalAlignment="Center">
+                    <Button x:Name="BtnOpen" Style="{StaticResource Flat}" Content="Open" ToolTip="Open a video (Ctrl+O) - or drag and drop files here"/>
+                    <Button x:Name="BtnRecent" Style="{StaticResource Flat}" Content="&#x25BE;" Padding="6,5" ToolTip="Recent files"/>
+                    <TextBlock Foreground="#AAB" Text="Audio" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                    <ComboBox x:Name="AudioBox" Width="120" DisplayMemberPath="Name" Focusable="False"/>
+                    <TextBlock Foreground="#AAB" Text="English subs" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                    <ComboBox x:Name="EnBox" Width="170" Focusable="False"/>
+                    <TextBlock Foreground="#AAB" Text="Arabic subs" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                    <ComboBox x:Name="ArBox" Width="170" Focusable="False"/>
+                    <Button x:Name="BtnLoadSub" Style="{StaticResource Flat}" Content="+ Sub file" ToolTip="Load an external subtitle file (srt, ass, ssa, vtt)"/>
+                    <Button x:Name="BtnSubMenu" Style="{StaticResource Flat}" Content="Subtitles &#x25BE;"/>
+                    <Button x:Name="BtnMore" Style="{StaticResource Flat}" Content="More &#x25BE;"/>
+                    <CheckBox x:Name="ChkPause" Content="Pause on word click" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0" IsChecked="True"/>
+                    <CheckBox x:Name="ChkLoop" Content="Loop line (C)" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    <CheckBox x:Name="ChkAutoPause" Content="Pause after each line (B)" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    <Button x:Name="BtnFull" Style="{StaticResource Flat}" Content="Fullscreen (F)" Margin="10,0,2,0"/>
+                    <Button x:Name="BtnSide" Style="{StaticResource Flat}" Content="Panel (Tab)"/>
                 </WrapPanel>
             </Grid>
         </Border>
+
+        <Popup x:Name="PrevPop" PlacementTarget="{Binding ElementName=Seek}" Placement="Relative" AllowsTransparency="True" StaysOpen="True" IsHitTestVisible="False">
+            <Border Background="#EE111318" BorderBrush="#555" BorderThickness="1" CornerRadius="6" Padding="4">
+                <StackPanel Width="200">
+                    <Image x:Name="PrevImg" Width="192" Height="108" Stretch="Uniform"/>
+                    <TextBlock x:Name="PrevTime" Foreground="White" HorizontalAlignment="Center" FontSize="13" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="PrevCue" Foreground="#FFE27A" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" MaxHeight="48"/>
+                </StackPanel>
+            </Border>
+        </Popup>
 
         <Border x:Name="SidePanel" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Background="#EEF3F9">
             <Grid>
@@ -83,11 +109,13 @@
                     <Button x:Name="BtnCloseSide" Content="&#x2715;" Background="Transparent" Foreground="#555" HorizontalAlignment="Left" Style="{StaticResource Flat}" FontSize="16"/>
                 </Grid>
                 <StackPanel Grid.Row="1" Margin="14,0,14,6">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <WrapPanel HorizontalAlignment="Center">
                         <Button x:Name="NavSaved" Style="{StaticResource Flat}" Content="Saved words" Margin="2"/>
                         <Button x:Name="NavDict" Style="{StaticResource Flat}" Content="Dictionary" Margin="2"/>
                         <Button x:Name="NavReview" Style="{StaticResource Flat}" Content="Review" Margin="2"/>
-                    </StackPanel>
+                        <Button x:Name="NavPlay" Style="{StaticResource Flat}" Content="Playlist" Margin="2"/>
+                        <Button x:Name="NavTr" Style="{StaticResource Flat}" Content="Transcript" Margin="2"/>
+                    </WrapPanel>
                 </StackPanel>
                 <Grid Grid.Row="2">
                     <!-- Saved -->
@@ -113,6 +141,19 @@
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <TextBox x:Name="DictSearch" Margin="14,0,14,8" Padding="6,4" FontSize="15"/>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="DictHost" Margin="10,0,10,10"/></ScrollViewer>
+                    </Grid>
+                    <!-- Playlist -->
+                    <Grid x:Name="PlayView" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="14,0,14,6">
+                            <Button x:Name="PlAdd" Style="{StaticResource Flat}" Content="Add videos" Background="#3B7DD8"/>
+                            <Button x:Name="PlClear" Style="{StaticResource Flat}" Content="Clear" Background="#777"/>
+                        </StackPanel>
+                        <ListBox x:Name="PlayList" Grid.Row="1" Margin="14,0,14,10" Focusable="False" FontSize="14"/>
+                    </Grid>
+                    <!-- Transcript -->
+                    <Grid x:Name="TrView" Visibility="Collapsed">
+                        <ListBox x:Name="TrList" Margin="14,0,14,10" Focusable="False" FontSize="14" HorizontalContentAlignment="Stretch"/>
                     </Grid>
                     <!-- Review -->
                     <Grid x:Name="ReviewView" Visibility="Collapsed"><StackPanel x:Name="ReviewHost" Margin="14,6"/></Grid>
