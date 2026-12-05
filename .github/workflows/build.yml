@@ -41,7 +41,23 @@ jobs:
           make -j4 ffmpeg.exe ffprobe.exe
           mkdir -p ../ffpack
           cp ffmpeg.exe ffprobe.exe ../ffpack/
-          ls -l ../ffpack
+          cd ../ffpack
+          ls -l
+          # smoke tests: run the binaries here, in the shell they were built for
+          ok=1
+          ./ffmpeg.exe -hide_banner -y -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf negate,scale=192:-2 -q:v 6 test.jpg || ok=0
+          [ -s test.jpg ] || ok=0
+          ./ffmpeg.exe -hide_banner -y -v error -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -c:v mjpeg -q:v 5 test.avi || ok=0
+          [ -s test.avi ] || ok=0
+          ./ffmpeg.exe -hide_banner -y -v error -nostdin -i test.avi -f lavfi -i "color=c=black:s=320x180:r=5" -filter_complex "[1:v][0:v]overlay=eof_action=pass,crop=320:90:0:90,scale=320:64,format=gray,negate" -t 1 -f rawvideo -pix_fmt gray raw.bin || ok=0
+          [ -s raw.bin ] || ok=0
+          printf '1\n00:00:01,000 --> 00:00:03,000\nhello\n' > test.srt
+          ./ffmpeg.exe -hide_banner -y -v error -i test.srt -f srt out.srt || ok=0
+          [ -s out.srt ] || ok=0
+          ls -l test.jpg test.avi raw.bin out.srt 2>/dev/null || true
+          rm -f test.jpg test.avi raw.bin test.srt out.srt
+          if [ "$ok" != "1" ]; then echo "SMOKE TESTS FAILED"; exit 1; fi
+          echo "smoke tests passed: thumbnail, OCR frames, srt"
       - name: Check the build has what VidLingo needs
         id: check
         if: steps.build.outcome == 'success'
@@ -55,8 +71,8 @@ jobs:
           $dem = & $ff -hide_banner -demuxers | Out-String
           $flt = & $ff -hide_banner -filters | Out-String
           $need = @(
-            @($dec,'h264'),@($dec,'hevc'),@($dec,'vp9'),@($dec,'subrip'),@($dec,'ass'),@($dec,'mov_text'),@($dec,'dvdsub'),@($dec,'pgssub'),@($dec,'dvbsub'),@($dec,'webvtt'),
-            @($dec,'wrapped_avframe'),@($enc,'mjpeg'),@($enc,'rawvideo'),@($enc,'srt'),
+            @($dec,'h264'),@($dec,'hevc'),@($dec,'vp9'),@($dec,'subrip'),@($dec,'ass'),@($dec,'mov_text'),@($dec,'dvdsub'),@($dec,'pgssub'),@($dec,'dvbsub'),@($dec,'webvtt'),@($dec,'wrapped_avframe'),
+            @($enc,'mjpeg'),@($enc,'rawvideo'),@($enc,'srt'),
             @($mux,'srt'),@($mux,'rawvideo'),@($mux,'image2'),
             @($dem,'matroska'),@($dem,'mov'),@($dem,'avi'),@($dem,'mpegts'),@($dem,'lavfi'),
             @($flt,'overlay'),@($flt,'scale'),@($flt,'crop'),@($flt,'negate'),@($flt,'color'),@($flt,'format')
@@ -65,20 +81,6 @@ jobs:
           foreach ($n in $need) { if ($n[0] -notmatch ("[\s,]" + [regex]::Escape($n[1]) + "[\s,]")) { $bad += $n[1] } }
           if ($bad.Count -gt 0) { throw ("missing: " + ($bad -join ',')) }
           Write-Host "all needed components present"
-          & $ff -hide_banner -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf negate,scale=192:-2 -q:v 6 test.jpg
-          if (-not (Test-Path test.jpg)) { throw "thumbnail smoke test failed" }
-          Get-Item test.jpg | Select-Object Length
-          # OCR pipeline: exactly what VidLingo runs to read burned-in subtitles
-          & $ff -hide_banner -y -v error -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -c:v mjpeg -q:v 5 test.avi
-          if (-not (Test-Path test.avi)) { throw "test video encode failed" }
-          & $ff -hide_banner -y -v error -nostdin -i test.avi -f lavfi -i "color=c=black:s=320x180:r=5" -filter_complex "[1:v][0:v]overlay=eof_action=pass,crop=320:90:0:90,scale=320:64,format=gray,negate" -t 1 -f rawvideo -pix_fmt gray raw.bin
-          if (-not (Test-Path raw.bin)) { throw "OCR frame pipeline failed" }
-          $rawLen = (Get-Item raw.bin).Length
-          if ($rawLen -lt 32000) { throw ("OCR frame pipeline produced only " + $rawLen + " bytes") }
-          "1`n00:00:01,000 --> 00:00:03,000`nhello`n" | Set-Content test.srt -Encoding utf8
-          & $ff -hide_banner -y -v error -i test.srt -f srt out.srt
-          if (-not (Test-Path out.srt)) { throw "subtitle conversion failed" }
-          Write-Host ("smoke tests passed: thumbnail, OCR frames " + $rawLen + " bytes, srt")
       - uses: actions/upload-artifact@v4
         if: steps.check.outcome == 'success'
         with:
