@@ -32,6 +32,14 @@ namespace VidLingo
             Id = "ffmpeg", Title = "Video tools (ffmpeg)", Asset = "vidlingo-pack-ffmpeg.zip", Check = "ffmpeg.exe", SizeMb = 12,
             Purpose = "Reads embedded subtitle tracks, OCR for image subtitles, timeline thumbnails."
         };
+        // Exact word timing (Whisper). Kept out of All until its release asset exists, so the app
+        // never offers a download that is not there yet.
+        public static readonly PackDef Words = new PackDef
+        {
+            Id = "words", Title = "Exact word timing (Whisper, English)", Asset = "vidlingo-pack-words.zip", Check = "whisper-cli.exe", SizeMb = 80,
+            Purpose = "Measures when each word is really spoken, so the green highlight follows the voice exactly instead of estimating."
+        };
+
         public static readonly PackDef[] All = { Dict, Ffmpeg };
 
         // Packs live outside the install folder, so an app update or reinstall never wipes them,
