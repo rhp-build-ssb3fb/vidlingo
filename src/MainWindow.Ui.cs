@@ -103,6 +103,9 @@ namespace VidLingo
             clear.Click += (s, a) => SetWordState(surface, "");
             cm.Items.Add(clear);
             cm.Items.Add(new Separator());
+            var later = new MenuItem { Header = "Add to review later" };
+            later.Click += (s, a) => SaveLater(surface);
+            cm.Items.Add(later);
             var look = new MenuItem { Header = "Look up / save" };
             look.Click += (s, a) => OnWordClick(surface);
             cm.Items.Add(look);
@@ -405,6 +408,24 @@ namespace VidLingo
             else if (_view == "learn") FillLearn();
             else if (_view == "tr") { FillTranscript(); SyncTranscript(); }
             else FillPlaylist();
+        }
+
+        /// <summary>Saves the word and puts it in the review-later list (the Marked state).</summary>
+        void SaveLater(string surface)
+        {
+            if (_vocab == null) return;
+            var r = _dict.Lookup(surface);
+            string head = r.Found ? r.Lemma : DictDb.Norm(surface);
+            var v = new VocabItem
+            {
+                Word = head, Surface = DictDb.Norm(surface), Pos = r.PrimaryPos(), Ipa = r.Ipa,
+                Ar = r.Found && r.ArabicSummary().Length > 0 ? r.ArabicSummary(4) : "",
+                Definition = r.FirstGloss(), ExampleEn = _curEnRaw, ExampleAr = _curArText,
+                Source = Path.GetFileName(_videoPath), VideoTime = (_mp?.Time ?? 0) / 1000.0
+            };
+            _vocab.Add(v);
+            SetWordState(head, WordState.Marked);
+            Toast("Added to review later: " + head, 2000);
         }
 
         // ------------------------------------------------------------ what to learn
