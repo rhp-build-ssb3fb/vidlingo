@@ -35,7 +35,42 @@ namespace VidLingo
         WordSpan _lit;
         double _cueStart, _cueEnd;
 
-        void SetCueWindow(double start, double end) { _cueStart = start; _cueEnd = end; }
+        // Exact timings from the optional Whisper pack, when this video has been measured.
+        List<WordTiming.W> _exactWords;
+        List<WordSpan> _exactSpans;
+
+        void SetCueWindow(double start, double end)
+        {
+            _cueStart = start;
+            _cueEnd = end;
+            _exactSpans = null;
+            Light(null);
+            if (_exactWords == null || _exactWords.Count == 0 || _wordSpans.Count == 0) return;
+            try
+            {
+                var inCue = new List<WordTiming.W>();
+                foreach (var w in _exactWords) if (w.End > start - 0.3 && w.Start < end + 0.3) inCue.Add(w);
+                if (inCue.Count == 0) return;
+                var map = new List<WordSpan>();
+                int si = 0;
+                foreach (var w in inCue)
+                {
+                    var key = DictDb.Norm(w.Text);
+                    for (int k = si; k < _wordSpans.Count; k++)
+                    {
+                        if (string.Equals(DictDb.Norm(_wordSpans[k].Run.Text), key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            map.Add(new WordSpan { Run = _wordSpans[k].Run, A = w.Start, B = w.End > w.Start ? w.End : w.Start + 0.2 });
+                            si = k + 1;
+                            break;
+                        }
+                    }
+                }
+                // only trust the measured timings when they cover most of the line
+                if (map.Count * 2 >= _wordSpans.Count) _exactSpans = map;
+            }
+            catch { }
+        }
 
         // ------------------------------------------------------------ popup zoom
         double _popZoom = 1.0;
@@ -50,6 +85,13 @@ namespace VidLingo
         void Karaoke(double t)
         {
             if (!_set.Karaoke) { Light(null); return; }
+            if (_exactSpans != null && _exactSpans.Count > 0)
+            {
+                WordSpan exact = null;
+                foreach (var w in _exactSpans) { if (t >= w.A && t <= w.B) { exact = w; break; } }
+                Light(exact);
+                return;
+            }
             if (_wordSpans.Count == 0 || _cueEnd <= _cueStart || t < _cueStart || t > _cueEnd) { Light(null); return; }
             double f = (t - _cueStart) / (_cueEnd - _cueStart);
             WordSpan hit = null;
