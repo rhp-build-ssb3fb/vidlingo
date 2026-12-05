@@ -35,6 +35,18 @@ namespace VidLingo
 
         public static int Run(string reportPath)
         {
+            try { return RunCore(reportPath); }
+            catch (Exception ex)
+            {
+                Lines.Add("FAIL  startup :: " + ex.GetType().Name + ": " + ex.Message);
+                Lines.Add("RESULT: FAIL (the self-test could not finish)");
+                try { File.WriteAllText(reportPath, string.Join(Environment.NewLine, Lines) + Environment.NewLine, Encoding.UTF8); } catch { }
+                return 1;
+            }
+        }
+
+        static int RunCore(string reportPath)
+        {
             _dir = Path.Combine(Path.GetTempPath(), "vidlingo-selftest-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_dir);
             Lines.Add("VidLingo self-test " + Packs.Version + "  " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
