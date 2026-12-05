@@ -33,6 +33,7 @@ namespace VidLingo
         public const string Known = "known";
         public const string ToLearn = "tolearn";
         public const string DontLearn = "dontlearn";
+        public const string Special = "special";
         public const string None = "";
 
         static string AppData { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
