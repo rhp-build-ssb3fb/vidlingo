@@ -22,6 +22,8 @@ namespace VidLingo
     {
         public static string Exe(string name)
         {
+            var p0 = Packs.PackFile("ffmpeg", name + ".exe");
+            if (File.Exists(p0)) return p0;
             var p = Path.Combine(AppPaths.BaseDir, "ffmpeg", name + ".exe");
             return File.Exists(p) ? p : name;
         }
@@ -37,7 +39,7 @@ namespace VidLingo
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var a in args) psi.ArgumentList.Add(a);
+            Compat.SetArgs(psi, args);
             return psi;
         }
 
@@ -47,7 +49,7 @@ namespace VidLingo
             p.Start();
             var o = p.StandardOutput.ReadToEndAsync();
             var e = p.StandardError.ReadToEndAsync();
-            using (ct.Register(() => { try { p.Kill(true); } catch { } }))
+            using (ct.Register(() => { try { Compat.KillTree(p); } catch { } }))
             {
                 await p.WaitForExitAsync().ConfigureAwait(false);
             }
