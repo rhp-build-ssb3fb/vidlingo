@@ -211,6 +211,12 @@ namespace VidLingo
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (root.TryGetProperty("i", out var i)) r.Ipa = i.GetString() ?? "";
+            if (root.TryGetProperty("h", out var hy) && hy.ValueKind == JsonValueKind.Array)
+                foreach (var part in hy.EnumerateArray())
+                {
+                    var v = part.GetString();
+                    if (!string.IsNullOrEmpty(v)) r.Syllables.Add(v);
+                }
             if (root.TryGetProperty("a", out var a)) r.AudioUrl = a.GetString() ?? "";
             if (root.TryGetProperty("p", out var p))
             {
