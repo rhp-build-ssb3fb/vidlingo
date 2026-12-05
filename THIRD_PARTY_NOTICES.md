@@ -5,7 +5,7 @@ VidLingo itself is licensed under GPL-3.0-or-later (see LICENSE). It bundles or 
 | Component | Use | Licence |
 |---|---|---|
 | LibVLC / VLC media player engine (VideoLAN) via LibVLCSharp | video and audio playback | LGPL-2.1-or-later (LibVLCSharp: LGPL-2.1) |
-| FFmpeg (BtbN static GPL build, https://github.com/BtbN/FFmpeg-Builds) | reading subtitle tracks, rendering image subtitles for OCR | GPL-3.0-or-later (source: https://ffmpeg.org) |
+| FFmpeg (BtbN shared LGPL build, https://github.com/BtbN/FFmpeg-Builds; the GPL shared build is used only if the LGPL one cannot be downloaded) | reading subtitle tracks, rendering image subtitles for OCR | LGPL-2.1-or-later (GPL-3.0-or-later for the GPL variant) (source: https://ffmpeg.org) |
 | Microsoft.Data.Sqlite / SQLitePCLRaw | local databases | MIT / Apache-2.0 |
 | System.Speech | offline pronunciation (Windows speech engine) | MIT |
 | .NET 8 runtime, WPF | application runtime | MIT |
