@@ -49,8 +49,66 @@ namespace VidLingo
             return Parse(ReadText(path, langHint));
         }
 
+        static readonly Regex AssTag = new Regex(@"\{[^}]*\}", RegexOptions.Compiled);
+
+        // .ass / .ssa files carry their timing in Dialogue lines whose column order is set by a
+        // Format line, so they need their own pass before the srt/vtt reader sees the text.
+        public static List<Cue> ParseAss(string text)
+        {
+            var cues = new List<Cue>();
+            var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+            string[] fmt = { "layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text" };
+            bool inEvents = false;
+            var ci = CultureInfo.InvariantCulture;
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("[", StringComparison.Ordinal))
+                {
+                    inEvents = line.ToLowerInvariant().StartsWith("[events]");
+                    continue;
+                }
+                if (!inEvents) continue;
+                if (line.StartsWith("Format:", StringComparison.OrdinalIgnoreCase))
+                {
+                    fmt = line.Substring(7).Split(',');
+                    for (int k = 0; k < fmt.Length; k++) fmt[k] = fmt[k].Trim().ToLowerInvariant();
+                    continue;
+                }
+                if (!line.StartsWith("Dialogue:", StringComparison.OrdinalIgnoreCase)) continue;
+                var parts = line.Substring(9).Split(new[] { ',' }, fmt.Length);
+                int iStart = Array.IndexOf(fmt, "start"), iEnd = Array.IndexOf(fmt, "end"), iText = Array.IndexOf(fmt, "text");
+                if (iStart < 0 || iEnd < 0 || iText < 0 || iText >= parts.Length) continue;
+                double st, en;
+                if (!TryAssTime(parts[iStart], out st) || !TryAssTime(parts[iEnd], out en)) continue;
+                var body = AssTag.Replace(parts[iText], " ").Replace("\\N", " ").Replace("\\n", " ").Replace("\\h", " ");
+                var t = Util.CleanSubText(body.Trim());
+                if (t.Length > 0 && en > st) cues.Add(new Cue { Start = st, End = en, Text = t });
+            }
+            cues.Sort((a, b) => a.Start.CompareTo(b.Start));
+            return cues;
+        }
+
+        // h:mm:ss.cc, where the fraction may have one, two or three digits.
+        static bool TryAssTime(string s, out double seconds)
+        {
+            seconds = 0;
+            var p = s.Trim().Split(':');
+            if (p.Length != 3) return false;
+            double h, m, sec;
+            var ci = CultureInfo.InvariantCulture;
+            if (!double.TryParse(p[0], NumberStyles.Integer, ci, out h)) return false;
+            if (!double.TryParse(p[1], NumberStyles.Integer, ci, out m)) return false;
+            if (!double.TryParse(p[2], NumberStyles.Float, ci, out sec)) return false;
+            seconds = h * 3600 + m * 60 + sec;
+            return true;
+        }
+
         public static List<Cue> Parse(string text)
         {
+            if (text.IndexOf("[Events]", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                text.IndexOf("Dialogue:", StringComparison.OrdinalIgnoreCase) >= 0)
+                return ParseAss(text);
             var cues = new List<Cue>();
             var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
             int i = 0;
