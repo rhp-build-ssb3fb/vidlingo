@@ -6,6 +6,9 @@ namespace VidLingo
     public partial class App : Application
     {
         public static string StartFile;
+        // Set before anything can fail: on a CI machine a message box has nobody to click it,
+        // so a headless run must never open one - it would hang until the job is killed.
+        public static bool Headless;
         protected override void OnStartup(StartupEventArgs e)
         {
             // A hard failure before the window exists leaves no trace on a CI machine, so the first
@@ -16,7 +19,7 @@ namespace VidLingo
                 try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vidlingo-startup-error.txt"), ex.ToString()); } catch { }
                 foreach (var a in e.Args)
                     try { System.IO.File.WriteAllText(a + ".error.txt", ex.ToString()); } catch { }
-                try { MessageBox.Show("VidLingo could not start: " + ex.Message, "VidLingo"); } catch { }
+                if (!Headless) { try { MessageBox.Show("VidLingo could not start: " + ex.Message, "VidLingo"); } catch { } }
                 Shutdown(2);
             }
         }
@@ -33,6 +36,7 @@ namespace VidLingo
             System.Threading.Thread.CurrentThread.CurrentUICulture = inv;
             // --selftest <report> and --render <dir> run without the window: CI uses them to prove
             // the real code paths work and to look at the layout offscreen.
+            foreach (var a0 in e.Args) if (a0 == "--selftest" || a0 == "--render") Headless = true;
             for (int i = 0; i < e.Args.Length; i++)
             {
                 string a = e.Args[i];
