@@ -8,6 +8,64 @@ using System.Text.RegularExpressions;
 
 namespace VidLingo
 {
+    /// <summary>
+    /// Syllable split for words the dictionary data has no hyphenation for. Same rules as the
+    /// dictionary app: a single consonant between vowels starts the next syllable, two consonants
+    /// split unless they form a legal English onset, and no syllable is left without a vowel.
+    /// </summary>
+    public static class Syll
+    {
+        public static List<string> Split(string w)
+        {
+            var parts = new List<string>();
+            if (string.IsNullOrEmpty(w) || w.Length < 4) { parts.Add(w ?? ""); return parts; }
+            var s = w.ToLowerInvariant();
+            foreach (var c in s) if (c < 'a' || c > 'z') { parts.Add(w); return parts; }
+            bool vowel(char c) => c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
+            var vi = new List<int>();
+            for (int i = 0; i < s.Length; i++) if (vowel(s[i]) || (s[i] == 'y' && i > 0 && !vowel(s[i - 1]))) vi.Add(i);
+            if (vi.Count < 2) { parts.Add(w); return parts; }
+            var onsets = new HashSet<string> { "bl","br","cl","cr","dr","fl","fr","gl","gr","pl","pr","tr","tw",
+                "sc","sh","sk","sl","sm","sn","sp","st","sw","th","ch","ph","wh","wr","kn","gn","ps",
+                "str","spr","scr","spl","thr","shr","squ","sch" };
+            var cuts = new List<int>();
+            for (int k = 0; k + 1 < vi.Count; k++)
+            {
+                int a = vi[k], b = vi[k + 1], c = b - a - 1, cut;
+                if (c <= 0) cut = a + 1;
+                else if (c == 1) cut = b - 1;
+                else
+                {
+                    cut = a + 2;
+                    var two = s.Substring(b - 2, 2);
+                    if (c == 2 && onsets.Contains(two)) cut = a + 1;
+                    else if (c >= 3)
+                    {
+                        var tri = s.Substring(b - 3, 3);
+                        if (onsets.Contains(tri)) cut = b - 3;
+                        else if (onsets.Contains(two)) cut = b - 2;
+                    }
+                }
+                if (cut <= 0 || cut >= s.Length) continue;
+                if (!cuts.Contains(cut)) cuts.Add(cut);
+            }
+            cuts.Sort();
+            int last = 0;
+            foreach (var cut in cuts) { if (cut - last < 2) continue; parts.Add(w.Substring(last, cut - last)); last = cut; }
+            parts.Add(w.Substring(last));
+            return parts;
+        }
+
+        // The headword with light dots between syllables, from the data when it has them.
+        public static string WithDots(string head, List<string> dataParts)
+        {
+            var parts = (dataParts != null && dataParts.Count > 1) ? dataParts : Split(head);
+            if (parts == null || parts.Count < 2) return head;
+            if (!string.Equals(string.Concat(parts), head, StringComparison.OrdinalIgnoreCase)) return head;
+            return string.Join("\u00B7", parts);
+        }
+    }
+
     public static class AppPaths
     {
         public static string BaseDir => AppContext.BaseDirectory;
@@ -182,6 +240,8 @@ namespace VidLingo
         public string Lemma = "";
         public string Ipa = "";
         public string AudioUrl = "";
+        // Syllables from the dictionary data (Wiktionary hyphenation); empty when there are none.
+        public List<string> Syllables = new();
         public bool Found;
         public List<PosBlock> Blocks = new();
         public List<string[]> Pairs = new();   // [en, ar] Tatoeba pairs
