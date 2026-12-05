@@ -325,6 +325,7 @@ namespace VidLingo
             icons.Children.Add(IconBtn("A\u2212", "#B9BCD6", () => ZoomPop(-0.1), "Smaller text in this card (Ctrl + mouse wheel)"));
             icons.Children.Add(IconBtn("A+", "#B9BCD6", () => ZoomPop(0.1), "Bigger text in this card (Ctrl + mouse wheel)"));
             icons.Children.Add(star);
+            icons.Children.Add(IconBtn("\u29C9", "#B9BCD6", () => CopyWordCard(head, r, onlineAr), "Copy this word and its meaning"));
             icons.Children.Add(IconBtn("\u2715", "#B9BCD6", ClosePopup, "Close (Esc)"));
             Grid.SetColumn(icons, 1);
             hg.Children.Add(icons);
@@ -754,9 +755,22 @@ namespace VidLingo
             foreach (var v in items.Take(400))
             {
                 var vv = v;
-                SavedHost.Children.Add(Card(v.Word, v.Ar, v.Pos, v.Ipa, v.Definition, true,
+                var card = Card(vv.Word, vv.Ar, vv.Pos, vv.Ipa, vv.Definition, true,
                     () => { if (_mp != null && _mp.IsPlaying && ChkPause.IsChecked == true) { _mp.Pause(); _pausedByPopup = true; } ShowPopup(vv.Word); },
-                    () => { _vocab.Remove(vv.Word); _curEn = -2; RefreshPanel(); }));
+                    () => { _vocab.Remove(vv.Word); _curEn = -2; RefreshPanel(); });
+                // jump back to the moment in the video where this word was saved
+                bool sameVideo = vv.VideoTime > 0 && !string.IsNullOrEmpty(vv.Source) && !string.IsNullOrEmpty(_videoPath)
+                    && string.Equals(Path.GetFileName(_videoPath), vv.Source, StringComparison.OrdinalIgnoreCase);
+                var cm = new ContextMenu();
+                var jump = new MenuItem { Header = sameVideo ? "Jump to " + Util.FmtTime(vv.VideoTime) + " in this video" : "Jump to where I saved it (open that video first)", IsEnabled = sameVideo };
+                jump.Click += (s2, a2) => { SeekMs((long)(vv.VideoTime * 1000)); if (_mp != null && !_mp.IsPlaying) TogglePlay(); Toast("Jumped to " + Util.FmtTime(vv.VideoTime) + " - " + vv.Word, 2000); };
+                var look = new MenuItem { Header = "Look up" };
+                look.Click += (s2, a2) => ShowPopup(vv.Word);
+                var del = new MenuItem { Header = "Remove from my words" };
+                del.Click += (s2, a2) => { _vocab.Remove(vv.Word); _curEn = -2; RefreshPanel(); };
+                cm.Items.Add(jump); cm.Items.Add(look); cm.Items.Add(del);
+                card.ContextMenu = cm;
+                SavedHost.Children.Add(card);
             }
         }
 
