@@ -145,8 +145,8 @@ namespace VidLingo
                 double wlen = word.Length + 1;
                 double a0 = cum / total; cum += wlen; double b0 = cum / total;
                 _wordSpans.Add(new WordSpan { Run = run, A = a0, B = b0 });
-                run.MouseEnter += (s, a) => run.Background = B("#66FFFFFF");
-                run.MouseLeave += (s, a) => { run.Background = null; _lit = null; };
+                run.MouseEnter += (s, a) => { run.Background = B("#66FFFFFF"); HoverArm(word); };
+                run.MouseLeave += (s, a) => { run.Background = null; _lit = null; HoverDisarm(); };
                 string w2 = word;
                 run.MouseLeftButtonUp += (s, a) => { OnWordClick(w2); a.Handled = true; };
                 run.ContextMenu = WordMenu(word);
@@ -212,6 +212,54 @@ namespace VidLingo
             var s = DictDb.Norm(surface);
             if (_vocab.IsSaved(s)) return true;
             return _vocab.IsSaved(_dict.Lemma(s));
+        }
+
+        // ------------------------------------------------------------ magic hover (the wand in the button row)
+        DispatcherTimer _hoverTimer;
+        string _hoverWord;
+
+        void RefreshWand()
+        {
+            BtnWand.Opacity = _set.HoverWand ? 1.0 : 0.4;
+            BtnWand.ToolTip = _set.HoverWand
+                ? "Magic hover is on: rest the mouse on a word and its card opens (W turns it off)"
+                : "Magic hover is off: click a word to open its card (W turns it on)";
+        }
+
+        void ToggleWand()
+        {
+            _set.HoverWand = !_set.HoverWand;
+            _set.Save();
+            RefreshWand();
+            HoverDisarm();
+            Toast(_set.HoverWand ? "Magic hover on: rest the mouse on a word to open its card" : "Magic hover off: click a word to open its card", 1700);
+        }
+
+        void HoverArm(string word)
+        {
+            if (!_set.HoverWand || string.IsNullOrEmpty(word)) return;
+            _hoverWord = word;
+            if (_hoverTimer == null)
+            {
+                _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+                _hoverTimer.Tick += (s, a) =>
+                {
+                    _hoverTimer.Stop();
+                    string w = _hoverWord;
+                    if (string.IsNullOrEmpty(w)) return;
+                    if (PopupHost.Visibility == Visibility.Visible) return;
+                    if (_mp != null && _mp.IsPlaying && ChkPause.IsChecked == true) { _mp.Pause(); _pausedByPopup = true; }
+                    ShowPopup(w);
+                };
+            }
+            _hoverTimer.Stop();
+            _hoverTimer.Start();
+        }
+
+        void HoverDisarm()
+        {
+            _hoverWord = null;
+            if (_hoverTimer != null) _hoverTimer.Stop();
         }
 
         void OnWordClick(string surface)
@@ -280,7 +328,7 @@ namespace VidLingo
         Button IconBtn(string glyph, string color, Action click, string tip = null)
         {
             var b = new Button { Content = glyph, Style = (Style)FindResource("Flat"), Background = Brushes.Transparent, Foreground = B(color), FontSize = 18, Padding = new Thickness(6, 2, 6, 2) };
-            b.FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI");
+            b.FontFamily = new FontFamily("Segoe UI Emoji");
             if (tip != null) b.ToolTip = tip;
             b.Click += (s, a) => click();
             return b;
@@ -317,7 +365,7 @@ namespace VidLingo
             var icons = new StackPanel { Orientation = Orientation.Horizontal };
             bool saved = _vocab != null && (_vocab.IsSaved(head) || _vocab.IsSaved(DictDb.Norm(surface)));
             Button star = null;
-            star = IconBtn(saved ? "\u2605" : "\u2606", saved ? "#8B7BFF" : "#B9BCD6", () =>
+            star = IconBtn(saved ? "\u2B50" : "\u2606", saved ? "#8B7BFF" : "#B9BCD6", () =>
             {
                 ToggleSave(r, surface, head, onlineAr);
                 BuildPopup(r, surface, onlineAr);
@@ -325,8 +373,8 @@ namespace VidLingo
             icons.Children.Add(IconBtn("A\u2212", "#B9BCD6", () => ZoomPop(-0.1), "Smaller text in this card (Ctrl + mouse wheel)"));
             icons.Children.Add(IconBtn("A+", "#B9BCD6", () => ZoomPop(0.1), "Bigger text in this card (Ctrl + mouse wheel)"));
             icons.Children.Add(star);
-            icons.Children.Add(IconBtn("\u29C9", "#B9BCD6", () => CopyWordCard(head, r, onlineAr), "Copy this word and its meaning"));
-            icons.Children.Add(IconBtn("\u2715", "#B9BCD6", ClosePopup, "Close (Esc)"));
+            icons.Children.Add(IconBtn("\U0001F4CB", "#B9BCD6", () => CopyWordCard(head, r, onlineAr), "Copy this word and its meaning"));
+            icons.Children.Add(IconBtn("\u2716\uFE0F", "#B9BCD6", ClosePopup, "Close (Esc)"));
             Grid.SetColumn(icons, 1);
             hg.Children.Add(icons);
             body.Children.Add(hg);
