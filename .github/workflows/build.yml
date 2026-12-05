@@ -205,6 +205,7 @@ jobs:
           if (-not $finished) { throw "self-test did not finish in 10 minutes" }
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
       - name: Render the window offscreen
+        if: ${{ !cancelled() }}
         shell: pwsh
         continue-on-error: true
         timeout-minutes: 10
@@ -218,8 +219,11 @@ jobs:
           if (Test-Path out/render-console.txt) { $log += Get-Content out/render-console.txt }
           if (Test-Path out/render-console.err.txt) { $log += Get-Content out/render-console.err.txt }
           $log | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $pngs = @(Get-ChildItem out/render -Filter *.png -ErrorAction SilentlyContinue)
+          $log += "png files: " + $pngs.Count
+          $log += ($pngs | ForEach-Object { $_.Name + " " + $_.Length })
+          $log | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           $log | ForEach-Object { Write-Host $_ }
-          Get-ChildItem out/render | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
