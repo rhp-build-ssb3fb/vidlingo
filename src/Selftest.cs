@@ -242,7 +242,19 @@ namespace VidLingo
                 RequireEq(Syll.Split("cat").Count, 1, "a three letter word stays whole");
                 var dotted = Syll.WithDots("water", null);
                 Require(dotted.Contains("\u00B7") || dotted == "water", "the dotted headword is broken: " + dotted);
-                Console.WriteLine("syllables: dictionary -> " + string.Join("\u00B7", parts) + ", water -> " + dotted);
+                Console.WriteLine("syllables from rules: dictionary -> " + string.Join("\u00B7", parts) + ", water -> " + dotted);
+                // the shipped dictionary carries Wiktionary hyphenation; when it does, it must win over the rules
+                int withData = 0;
+                var db = new DictDb(AppPaths.DictDb);
+                foreach (var word in new[] { "dictionary", "water", "encyclopedia", "thesaurus" })
+                {
+                    var e = db.Lookup(word);
+                    if (e.Syllables == null || e.Syllables.Count < 2) continue;
+                    RequireEq(string.Concat(e.Syllables).ToLowerInvariant(), word, "the data split must spell " + word);
+                    withData++;
+                    Console.WriteLine("syllables from data: " + word + " -> " + string.Join("\u00B7", e.Syllables));
+                }
+                Console.WriteLine("words with hyphenation data: " + withData + " of 4");
             });
 
             Check("culture: ar-EG process culture does not break parsing or formatting", () =>
