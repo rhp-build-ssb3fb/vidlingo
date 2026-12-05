@@ -22,6 +22,17 @@ namespace VidLingo
         Media _media;
         readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         readonly Settings _set = Settings.Load();
+
+        // Packs stay outside the install folder and are found on every launch, so an update never asks for them again.
+        static MainWindow()
+        {
+            try
+            {
+                Packs.CustomRoot = Settings.Load().PacksDir;
+                Packs.MigrateLegacy();
+            }
+            catch { }
+        }
         DictDb _dict;
         VocabStore _vocab;
 
