@@ -34,6 +34,8 @@
 
         <Border x:Name="ControlsBar" Grid.Row="1" Grid.Column="0" Background="#171A24" Padding="10,8">
             <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
@@ -46,7 +48,6 @@
                     </Grid>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="TimeTotal" Foreground="#AAB" Text="00:00" VerticalAlignment="Center" Margin="8,0,10,0"/>
-                        <Button x:Name="BtnCollapse" Style="{StaticResource Flat}" Content="&#x25BE;" FontSize="18" FontWeight="Bold" Padding="12,0" Height="30" MinWidth="44" Background="#6C63F2" Foreground="White" ToolTip="Hide the control buttons to give the video more room"/>
                     </StackPanel>
                 </Grid>
                 <WrapPanel x:Name="CtrlRow1" Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center">
@@ -85,6 +86,8 @@
                     <Button x:Name="BtnFull" Style="{StaticResource Flat}" Content="Fullscreen (F)" Margin="10,0,2,0"/>
                     <Button x:Name="BtnSide" Style="{StaticResource Flat}" Content="Panel (Tab)"/>
                 </WrapPanel>
+              </Grid>
+              <Button x:Name="BtnCollapse" Grid.Column="1" Style="{StaticResource Flat}" Content="&#x25BE;" FontSize="26" FontWeight="Bold" Width="54" Height="54" Margin="10,0,0,0" VerticalAlignment="Center" Background="#6C63F2" Foreground="White" ToolTip="Hide the control buttons to give the video more room"/>
             </Grid>
         </Border>
 
