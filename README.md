@@ -22,6 +22,12 @@ Free, open-source Windows 10/11 desktop app for learning English from your own v
 - Screenshot (S, saved to Pictures\VidLingo), always on top (T), aspect ratio, copy subtitle text (Ctrl+C), keyboard shortcut list (F1).
 - Language learning: previous / next line (A / D), replay line (R), loop the current line (C), pause after each line (B), transcript tab (click a line to jump), word click dictionary popup, saved words highlighted, review, Anki / Excel / CSV export.
 
+## Learning system (v1.3)
+- Word states, like Language Reactor's Smart Highlighting: Known (green), Marked to learn (purple), Don't learn (grey), Special (teal). A state is stored on the word itself, so its other forms follow it (plurals, conjugations). Right-click any subtitle word to set or clear its state, or use the state chips inside the dictionary popup.
+- What to learn: a new panel tab that ranks the words of the current video by how often they appear, with All words / Marked / Saved tabs, search and state filters. Click the state pill on a row to cycle the word's state.
+- PhrasePump: a sentence-by-sentence review, after Language Reactor's exercise of the same name. It takes sentences containing words you saved or marked (words due for review first) and asks Known / Learn / Don't learn, using the same states as the subtitles.
+- Anki export with pictures and sound: when exporting to `.apkg` the app can cut a screenshot and a 3 second audio clip for each word from the video it came from, so the flashcard carries the scene and the pronunciation. Answer No for the old text-only deck.
+
 ## Keys
 Press F1 in the app for the full list. Main ones: Space play/pause, Left/Right seek, A / D previous / next line, R replay line, C loop line, F fullscreen, Esc close popup.
 
