@@ -123,6 +123,7 @@ namespace VidLingo
             InitPanel();
             InitPlayer();
             RestoreGeometry();
+            CheckUpdateIfDue();
             _timer.Tick += (s, a) => Tick();
             _timer.Start();
             if (!string.IsNullOrEmpty(App.StartFile) && File.Exists(App.StartFile)) OpenFromUser(App.StartFile);
