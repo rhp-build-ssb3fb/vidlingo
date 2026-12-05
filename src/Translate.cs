@@ -96,7 +96,7 @@ namespace VidLingo
             var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t&q=" + Uri.EscapeDataString(text);
             using var resp = await Http.GetAsync(url, ct).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
-            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var sb = new StringBuilder();
             foreach (var seg in doc.RootElement[0].EnumerateArray())
@@ -109,7 +109,7 @@ namespace VidLingo
             var url = "https://api.mymemory.translated.net/get?langpair=en|ar&q=" + Uri.EscapeDataString(text);
             using var resp = await Http.GetAsync(url, ct).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
-            var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             return doc.RootElement.GetProperty("responseData").GetProperty("translatedText").GetString()?.Trim();
         }
