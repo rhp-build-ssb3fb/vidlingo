@@ -79,7 +79,7 @@ load_tatoeba()
 words = {}      # w -> {pos -> block}
 forms = {}      # form -> lemma
 ar_rev = collections.defaultdict(set)
-ipa_of, aud_of = {}, {}
+ipa_of, aud_of, hyp_of = {}, {}, {}
 
 def add_ar(block, w, lst):
     for a in lst:
@@ -115,6 +115,13 @@ with open(kaikki, encoding='utf-8', errors='ignore') as f:
         n += 1
         pb = words.setdefault(w, {})
         block = pb.setdefault(pos, {'t': pos, 'g': [], 'e': [], 'r': [], 's': [], 'n': [], 'f': []})
+        # syllables: Wiktionary carries real hyphenation, so the split is data and not a guess
+        if w not in hyp_of:
+            for hy in (d.get('hyphenations') or []):
+                parts = [x for x in (hy.get('parts') or []) if x]
+                if len(parts) > 1 and ''.join(parts).lower() == w:
+                    hyp_of[w] = parts
+                    break
         # ipa / audio
         for s in d.get('sounds', []):
             if 'ipa' in s and w not in ipa_of:
@@ -193,6 +200,7 @@ for w in allw:
         continue
     rec = {'p': blocks}
     if w in ipa_of: rec['i'] = ipa_of[w]
+    if w in hyp_of: rec['h'] = hyp_of[w]
     if w in aud_of: rec['a'] = aud_of[w]
     if w in pairs_by_word: rec['x'] = pairs_by_word[w]
     db.execute('INSERT INTO words VALUES(?,?)', (w, zlib.compress(json.dumps(rec, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), 9)))
