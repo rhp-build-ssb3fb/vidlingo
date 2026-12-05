@@ -145,6 +145,7 @@ namespace VidLingo
                 SaveResume(true);
                 _videoPath = path;
                 AddRecent(path);
+                LoadExactWords();
                 _abA = _abB = -1; _loopCue = -1; _apDone = -1; ChkLoop.IsChecked = false; _thumbs.Clear();
                 _pendingSeekMs = -1;
                 if (_set.ResumeEnabled && _set.Resume.TryGetValue(path.ToLowerInvariant(), out var rs) && rs > 10) _pendingSeekMs = (long)(rs * 1000);
