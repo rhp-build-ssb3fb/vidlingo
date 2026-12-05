@@ -187,7 +187,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           & out/app/VidLingo.exe --selftest out/selftest-player.txt
           $code = $LASTEXITCODE
-          if (Test-Path out/selftest-player.txt) { Get-Content out/selftest-player.txt }
+          if (Test-Path out/selftest-player.txt) { Get-Content out/selftest-player.txt; Get-Content out/selftest-player.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
           Write-Host "self-test exit code: $code"
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
       - name: Render the window offscreen
