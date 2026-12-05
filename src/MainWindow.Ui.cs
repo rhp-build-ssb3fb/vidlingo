@@ -379,6 +379,15 @@ namespace VidLingo
             var deb = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             deb.Tick += (s, a) => { deb.Stop(); FillDict(); };
             DictSearch.TextChanged += (s, a) => { deb.Stop(); deb.Start(); };
+            BtnCollapse.Click += (s, a) =>
+            {
+                bool hide = CtrlRow1.Visibility == Visibility.Visible;
+                CtrlRow1.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+                CtrlRow2.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+                BtnCollapse.Content = hide ? "\u25B4" : "\u25BE";
+                BtnCollapse.ToolTip = hide ? "Show the control buttons" : "Hide the control buttons to give the video more room";
+                Toast(hide ? "Controls hidden. The arrow brings them back." : "Controls shown.", 1200);
+            };
             ExAnki.Click += (s, a) => DoExport("apkg");
             ExXlsx.Click += (s, a) => DoExport("xlsx");
             ExCsv.Click += (s, a) => DoExport("csv");
