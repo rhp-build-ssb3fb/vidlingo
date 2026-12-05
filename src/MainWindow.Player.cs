@@ -180,7 +180,7 @@ namespace VidLingo
                 case Key.R: ReplayCue(); return true;
                 case Key.C: SetLoopLine(_loopCue < 0); return true;
                 case Key.B: ChkAutoPause.IsChecked = ChkAutoPause.IsChecked != true; _apDone = -1; Toast(ChkAutoPause.IsChecked == true ? "Pause after each line: on" : "Pause after each line: off", 1500); return true;
-                case Key.L: CycleAB(); return true;
+                case Key.L: if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) { OpenLearn(); return true; } CycleAB(); return true;
                 case Key.F: case Key.F11: case Key.Enter: ToggleFullscreen(); return true;
                 case Key.Escape:
                     if (PopupHost.Visibility == Visibility.Visible) ClosePopup();
