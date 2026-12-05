@@ -113,6 +113,8 @@
                         <Button x:Name="NavSaved" Style="{StaticResource Flat}" Content="Saved words" Margin="2"/>
                         <Button x:Name="NavDict" Style="{StaticResource Flat}" Content="Dictionary" Margin="2"/>
                         <Button x:Name="NavReview" Style="{StaticResource Flat}" Content="Review" Margin="2"/>
+                        <Button x:Name="NavLearn" Style="{StaticResource Flat}" Content="Learn" Margin="2"/>
+                        <Button x:Name="NavPump" Style="{StaticResource Flat}" Content="PhrasePump" Margin="2"/>
                         <Button x:Name="NavPlay" Style="{StaticResource Flat}" Content="Playlist" Margin="2"/>
                         <Button x:Name="NavTr" Style="{StaticResource Flat}" Content="Transcript" Margin="2"/>
                     </WrapPanel>
@@ -154,6 +156,18 @@
                     <!-- Transcript -->
                     <Grid x:Name="TrView" Visibility="Collapsed">
                         <ListBox x:Name="TrList" Margin="14,0,14,10" Focusable="False" FontSize="14" HorizontalContentAlignment="Stretch"/>
+                    </Grid>
+                    <!-- What to learn -->
+                    <Grid x:Name="LearnView" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+                            <Button x:Name="LrnAll" Style="{StaticResource Flat}" Content="All words" Padding="10,4"/>
+                            <Button x:Name="LrnMarked" Style="{StaticResource Flat}" Content="Marked" Padding="10,4"/>
+                            <Button x:Name="LrnSaved" Style="{StaticResource Flat}" Content="Saved" Padding="10,4"/>
+                        </StackPanel>
+                        <TextBox x:Name="LrnSearch" Grid.Row="1" Margin="14,0,14,6" Padding="6,4" FontSize="14"/>
+                        <WrapPanel x:Name="LrnFilters" Grid.Row="2" Margin="14,0,14,6"/>
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="LrnHost" Margin="10,0,10,10"/></ScrollViewer>
                     </Grid>
                     <!-- Review -->
                     <Grid x:Name="ReviewView" Visibility="Collapsed"><StackPanel x:Name="ReviewHost" Margin="14,6"/></Grid>
