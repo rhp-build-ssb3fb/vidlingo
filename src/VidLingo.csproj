@@ -6,6 +6,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Must stay false: the apps run on Arabic Windows (ar-EG) and culture-sensitive parsing must work. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>VidLingo</AssemblyName>
