@@ -372,6 +372,40 @@ namespace VidLingo
             catch (Exception ex) { AppPaths.Log("open last: " + ex.Message); }
         }
 
+
+        // ------------------------------------------------------------ Open With
+        // Writes the per-user registration Windows reads for the "Open with" list, so the player
+        // shows up when he right-clicks a video. No admin rights and nothing else on the machine changes.
+        void RegisterOpenWith()
+        {
+            try
+            {
+                string exe = System.Reflection.Assembly.GetEntryAssembly().Location;
+                using (var apps = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\" + Path.GetFileName(exe)))
+                {
+                    apps.SetValue("FriendlyAppName", "VidLingo - learn English from videos");
+                    using (var types = apps.CreateSubKey("SupportedTypes"))
+                        foreach (var ext in new[] { ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".wmv" })
+                            types.SetValue(ext, "");
+                    using (var cmd = apps.CreateSubKey(@"shell\open\command"))
+                        cmd.SetValue("", "\"" + exe + "\" \"%1\"");
+                }
+                Toast("Added to the Open With list. Right-click a video and choose Open with > VidLingo.", 5000);
+            }
+            catch (Exception ex) { Toast("Could not add it to Open With: " + ex.Message, 4000); }
+        }
+
+        void UnregisterOpenWith()
+        {
+            try
+            {
+                string exe = System.Reflection.Assembly.GetEntryAssembly().Location;
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Applications\" + Path.GetFileName(exe), false);
+                Toast("Removed from the Open With list", 2500);
+            }
+            catch (Exception ex) { Toast("Could not remove it: " + ex.Message, 3000); }
+        }
+
         void ShowChapters()
         {
             var cm = NewMenu(BtnMore);
