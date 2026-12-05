@@ -90,7 +90,7 @@
                     <Button x:Name="BtnSide" Style="{StaticResource Flat}" Content="Panel (Tab)"/>
                 </WrapPanel>
               </Grid>
-              <Button x:Name="BtnCollapse" Grid.Column="1" Style="{StaticResource Flat}" Content="&#x25BE;" FontSize="26" FontWeight="Bold" Width="54" Height="54" Margin="10,0,0,0" VerticalAlignment="Center" Background="#6C63F2" Foreground="White" ToolTip="Hide the control buttons to give the video more room"/>
+              <Button x:Name="BtnCollapse" Grid.Column="1" Style="{StaticResource Flat}" Content="&#x25BE;" FontSize="13" FontWeight="Bold" Width="30" Height="30" Margin="8,0,0,0" VerticalAlignment="Center" Background="#6C63F2" Foreground="White" ToolTip="Hide the control buttons to give the video more room" AutomationProperties.Name="Hide the control buttons"/>
             </Grid>
         </Border>
 
