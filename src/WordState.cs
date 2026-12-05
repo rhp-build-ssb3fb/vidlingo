@@ -19,7 +19,7 @@ namespace VidLingo
             {
                 case Known: return "Known";
                 case Suggested: return "Suggested";
-                case Marked: return "Marked to learn";
+                case Marked: return "Review later";
                 case DontLearn: return "Don't learn";
                 case Special: return "Special";
                 default: return "";
@@ -32,7 +32,7 @@ namespace VidLingo
             {
                 case Known: return "أعرفها";
                 case Suggested: return "مقترحة";
-                case Marked: return "للتعلم";
+                case Marked: return "للمراجعة اللاحقة";
                 case DontLearn: return "لا أتعلمها";
                 case Special: return "خاصة";
                 default: return "";
