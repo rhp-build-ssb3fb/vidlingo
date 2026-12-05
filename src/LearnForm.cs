@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -27,6 +29,7 @@ namespace VidLingo
 
         public List<Block> Blocks { get; } = new List<Block>();
         public string LessonName = "";
+        public bool VideoMode { get; private set; }
 
         readonly DictDb dict;
         readonly ListBox list = new ListBox();
@@ -34,6 +37,12 @@ namespace VidLingo
         readonly StackPanel keys = new StackPanel();
         readonly TextBlock status = new TextBlock();
         readonly TextBlock lessonTitle = new TextBlock();
+        readonly MediaElement media = new MediaElement { LoadedBehavior = MediaState.Manual, ScrubbingEnabled = true, Stretch = Stretch.Uniform, Height = 300 };
+        readonly StackPanel videoHost = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+        readonly Button playBtn = new Button { Content = "Play", Padding = new Thickness(14, 4, 14, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        readonly TextBlock clock = new TextBlock { Foreground = B("#9EA3C8"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        bool playing;
+        readonly System.Windows.Threading.DispatcherTimer tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         int current = -1;
 
         static readonly Brush Bg = B("#0F1117"), Panel = B("#171A24"), Card = B("#1E2230"),
@@ -104,7 +113,20 @@ namespace VidLingo
             root.Children.Add(left);
 
             var centre = new Border { Background = Card, CornerRadius = new CornerRadius(12), Margin = new Thickness(6, 10, 6, 10), Padding = new Thickness(22, 18, 22, 18) };
-            centre.Child = new ScrollViewer { Content = lines, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var centreStack = new DockPanel();
+            var videoRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            videoRow.Children.Add(playBtn);
+            videoRow.Children.Add(clock);
+            videoHost.Children.Add(media);
+            videoHost.Children.Add(videoRow);
+            playBtn.Click += (o, e) => Toggle();
+            tick.Tick += (o, e) => Follow();
+            tick.Start();
+            media.MediaEnded += (o, e) => { playing = false; playBtn.Content = "Play"; };
+            DockPanel.SetDock(videoHost, Dock.Top);
+            centreStack.Children.Add(videoHost);
+            centreStack.Children.Add(new ScrollViewer { Content = lines, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            centre.Child = centreStack;
             Grid.SetColumn(centre, 1); Grid.SetRow(centre, 1);
             root.Children.Add(centre);
 
@@ -134,8 +156,8 @@ namespace VidLingo
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Text and subtitles (*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.txt;*.srt;*.vtt;*.ass;*.ssa|All files (*.*)|*.*",
-                Title = "Open a lesson"
+                Filter = "Video, text and subtitles (*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.srt;*.vtt;*.ass;*.ssa|Video (*.mp4;*.mkv;*.avi;*.mov;*.webm)|*.mp4;*.mkv;*.avi;*.mov;*.webm|Text and subtitles (*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.txt;*.srt;*.vtt;*.ass;*.ssa|All files (*.*)|*.*",
+                Title = "Open a video, a text or a subtitle file"
             };
             if (dlg.ShowDialog(this) == true) LoadFile(dlg.FileName);
         }
@@ -144,6 +166,7 @@ namespace VidLingo
         {
             string ext = Path.GetExtension(path).ToLowerInvariant();
             LessonName = Path.GetFileName(path);
+            if (IsVideoExt(ext)) { LoadVideo(path); return; }
             if (ext == ".srt" || ext == ".vtt" || ext == ".ass" || ext == ".ssa")
             {
                 var cues = Srt.ParseFile(path);
@@ -156,6 +179,174 @@ namespace VidLingo
                 Build(File.ReadAllLines(path).ToList(), null);
             }
             Finish();
+        }
+
+        static bool IsVideoExt(string ext)
+        {
+            switch (ext)
+            {
+                case ".mp4": case ".mkv": case ".avi": case ".mov": case ".webm": case ".m4v":
+                case ".wmv": case ".ts": case ".mpg": case ".mpeg":
+                case ".mp3": case ".m4a": case ".wav": case ".aac": case ".flac": case ".ogg":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// A video becomes a lesson the same way a subtitle file does: take the text that is already
+        /// in the file (its subtitle track), else read the text off the picture, then translate and rank.
+        /// When neither gives a line, say so plainly instead of showing an empty lesson.
+        /// </summary>
+        public void LoadVideo(string path)
+        {
+            VideoMode = true;
+            LessonName = Path.GetFileName(path);
+            lessonTitle.Text = LessonName;
+            status.Text = "reading the video...";
+            try
+            {
+                var probe = FF.Probe(path).GetAwaiter().GetResult();
+                List<Cue> cues = null;
+                string source = "";
+                var textSub = probe.Subs.FirstOrDefault(s => !s.IsImage);
+                if (textSub != null)
+                {
+                    string tmp = Path.Combine(Path.GetTempPath(), "vidlingo-learn-" + Guid.NewGuid().ToString("N") + ".srt");
+                    try
+                    {
+                        if (FF.ExtractText(path, textSub.Index, tmp).GetAwaiter().GetResult())
+                        {
+                            cues = Srt.ParseFile(tmp);
+                            source = "its subtitle track" + (textSub.Lang.Length > 0 ? " (" + textSub.Lang + ")" : "");
+                        }
+                    }
+                    finally { try { File.Delete(tmp); } catch { } }
+                }
+                if (cues == null || cues.Count == 0)
+                {
+                    var img = probe.Subs.FirstOrDefault(s => s.IsImage) ?? new StreamInfo { Width = probe.Width, Height = probe.Height };
+                    cues = Task.Run(() => SubOcr.Run(path, img, probe, "en", null, CancellationToken.None)).GetAwaiter().GetResult();
+                    if (cues != null && cues.Count > 0) source = "the text on the picture";
+                }
+                if (cues == null || cues.Count == 0)
+                {
+                    Blocks.Clear(); list.Items.Clear(); keys.Children.Clear();
+                    ShowMessage("This video has no subtitle track and no readable text on the picture, so there is nothing to learn from it yet.\nلا يحتوي هذا الملف على ترجمة ولا نص مقروء على الصورة.");
+                    status.Text = "no subtitles in this file";
+                    return;
+                }
+                var ls = cues.Where(c => !string.IsNullOrWhiteSpace(c.Text)).Select(c => c.Text.Replace("\r", " ").Replace("\n", " ")).ToList();
+                Build(ls, cues.Select(c => c.Start).ToList());
+                AttachMedia(path);
+                Finish();
+                status.Text = Blocks.Count + " lines from " + source;
+            }
+            catch (Exception ex)
+            {
+                ShowMessage("Could not open this file: " + ex.Message + "\nتعذر فتح هذا الملف.");
+                status.Text = "could not open the file";
+            }
+        }
+
+        void AttachMedia(string path)
+        {
+            videoHost.Visibility = Visibility.Visible;
+            try
+            {
+                media.Source = new Uri(path, UriKind.Absolute);
+                media.Position = TimeSpan.Zero;
+            }
+            catch { }
+        }
+
+        void Toggle()
+        {
+            if (!VideoMode || media.Source == null) return;
+            if (playing) { try { media.Pause(); } catch { } playing = false; playBtn.Content = "Play"; }
+            else { try { media.Play(); } catch { } playing = true; playBtn.Content = "Pause"; }
+        }
+
+        void Follow()
+        {
+            if (!VideoMode || Blocks.Count == 0) return;
+            double t = 0;
+            try { t = media.Position.TotalSeconds; } catch { return; }
+            clock.Text = TimeSpan.FromSeconds(t).ToString(@"mm\:ss");
+            int idx = -1;
+            for (int i = 0; i < Blocks.Count; i++) if (Blocks[i].Time <= t + 0.08) idx = i;
+            if (idx >= 0 && idx != current) Select(idx);
+        }
+
+        /// <summary>Fills in the Arabic for every line that has none, one line at a time.</summary>
+        public async Task TranslateAllAsync()
+        {
+            int done = 0;
+            for (int i = 0; i < Blocks.Count; i++)
+            {
+                var b = Blocks[i];
+                if (!b.PendingAr) continue;
+                try
+                {
+                    var ar = await Translator.ToArabic(b.En);
+                    if (!string.IsNullOrWhiteSpace(ar)) { b.Ar = ar.Trim(); b.PendingAr = false; done++; }
+                }
+                catch { }
+                int keep = list.SelectedIndex;
+                list.Items.Clear();
+                for (int k = 0; k < Blocks.Count; k++) list.Items.Add(BlockItem(k));
+                list.SelectedIndex = keep;
+                if (i == current) ShowBlock(current);
+            }
+            if (done > 0) status.Text = LessonName + "  ·  " + Blocks.Count + " lines, " + done + " translated";
+        }
+
+        /// <summary>Blocking translation for the offscreen render, where nothing may outlive the call.</summary>
+        public int TranslateAllSync()
+        {
+            int done = 0;
+            foreach (var b in Blocks)
+            {
+                if (!b.PendingAr) continue;
+                try
+                {
+                    var ar = Translator.ToArabic(b.En).GetAwaiter().GetResult();
+                    if (!string.IsNullOrWhiteSpace(ar)) { b.Ar = ar.Trim(); b.PendingAr = false; done++; }
+                }
+                catch { }
+            }
+            int keep = list.SelectedIndex;
+            list.Items.Clear();
+            for (int k = 0; k < Blocks.Count; k++) list.Items.Add(BlockItem(k));
+            list.SelectedIndex = keep;
+            if (current >= 0) ShowBlock(current);
+            return done;
+        }
+
+        /// <summary>Plays for a moment and lets the window draw, for the offscreen picture.</summary>
+        public void PlayFor(double seconds)
+        {
+            if (!VideoMode || media.Source == null) return;
+            try { media.Play(); playing = true; playBtn.Content = "Pause"; } catch { }
+            // Keep the message pump running while the player decodes, otherwise no frame is drawn.
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var stop = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromSeconds(seconds)
+            };
+            stop.Tick += (o, e) => { stop.Stop(); frame.Continue = false; };
+            stop.Start();
+            try { System.Windows.Threading.Dispatcher.PushFrame(frame); } catch { }
+            try { media.Pause(); } catch { }
+            playing = false;
+            Follow();
+        }
+
+        void ShowMessage(string text)
+        {
+            lines.Children.Clear();
+            lines.Children.Add(new TextBlock { Text = text, Foreground = Dim, FontSize = 15, TextWrapping = TextWrapping.Wrap, LineHeight = 26 });
         }
 
         public void LoadText(string text, string name)
