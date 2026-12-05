@@ -185,9 +185,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path $packRoot | Out-Null
           Copy-Item dl/dict.db (Join-Path $packRoot 'dict.db')
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & out/app/VidLingo.exe --selftest out/selftest-player.txt
+          & out/app/VidLingo.exe --selftest out/selftest-player.txt *>&1 | Tee-Object -FilePath out/selftest-console.txt
           $code = $LASTEXITCODE
-          if (Test-Path out/selftest-player.txt) { Get-Content out/selftest-player.txt; Get-Content out/selftest-player.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+          $body = @()
+          if (Test-Path out/selftest-console.txt) { $body += Get-Content out/selftest-console.txt }
+          if (Test-Path out/selftest-player.txt) { $body += Get-Content out/selftest-player.txt }
+          $body += "self-test exit code: $code"
+          $body | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $body | ForEach-Object { Write-Host $_ }
           Write-Host "self-test exit code: $code"
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
       - name: Render the window offscreen
