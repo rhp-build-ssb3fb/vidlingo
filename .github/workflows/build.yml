@@ -7,7 +7,76 @@ on:
 permissions:
   contents: write
 jobs:
+  ffmpeg:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: msys2/setup-msys2@v2
+        continue-on-error: true
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-zlib mingw-w64-x86_64-pkgconf make diffutils git
+      - name: Build minimal static ffmpeg
+        id: build
+        continue-on-error: true
+        shell: msys2 {0}
+        run: |
+          set -e
+          git clone --depth 1 --branch n7.1.1 https://github.com/FFmpeg/FFmpeg.git ff
+          cd ff
+          ./configure --disable-everything --disable-autodetect --disable-doc --disable-debug --disable-network --disable-ffplay \
+            --enable-small --enable-static --disable-shared --extra-ldflags=-static --enable-zlib \
+            --enable-ffmpeg --enable-ffprobe --enable-avdevice --enable-avfilter \
+            --enable-protocol=file,pipe \
+            --enable-demuxer=matroska,mov,avi,mpegts,mpegps,asf,flv,ogg,srt,ass,webvtt,subviewer,microdvd,sami,mpl2 \
+            --enable-parser=h264,hevc,aac,ac3,mpeg4video,mpegvideo,mpegaudio,vp8,vp9,dvdsub,dvbsub \
+            --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,vp8,vp9,msmpeg4v3,wmv1,wmv2,wmv3,vc1,mjpeg,rawvideo,subrip,srt,ass,ssa,webvtt,mov_text,dvdsub,dvbsub,pgssub,text,subviewer,microdvd,sami,movtext \
+            --enable-encoder=mjpeg,rawvideo,srt,subrip,webvtt,ass,ssa \
+            --enable-muxer=srt,webvtt,ass,image2,mjpeg,rawvideo,null \
+            --enable-indev=lavfi \
+            --enable-filter=color,overlay,scale,crop,format,negate,null,buffer,buffersink,nullsrc,fps,setpts,pad \
+            --enable-bsf=null
+          make -j4 ffmpeg.exe ffprobe.exe
+          mkdir -p ../ffpack
+          cp ffmpeg.exe ffprobe.exe ../ffpack/
+          ls -l ../ffpack
+      - name: Check the build has what VidLingo needs
+        id: check
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ff = (Resolve-Path ffpack/ffmpeg.exe).Path
+          $dec = & $ff -hide_banner -decoders | Out-String
+          $enc = & $ff -hide_banner -encoders | Out-String
+          $mux = & $ff -hide_banner -muxers | Out-String
+          $dem = & $ff -hide_banner -demuxers | Out-String
+          $flt = & $ff -hide_banner -filters | Out-String
+          $need = @(
+            @($dec,'h264'),@($dec,'hevc'),@($dec,'vp9'),@($dec,'subrip'),@($dec,'ass'),@($dec,'mov_text'),@($dec,'dvdsub'),@($dec,'pgssub'),@($dec,'dvbsub'),@($dec,'webvtt'),
+            @($enc,'mjpeg'),@($enc,'rawvideo'),@($enc,'srt'),
+            @($mux,'srt'),@($mux,'rawvideo'),@($mux,'image2'),
+            @($dem,'matroska'),@($dem,'mov'),@($dem,'avi'),@($dem,'mpegts'),@($dem,'lavfi'),
+            @($flt,'overlay'),@($flt,'scale'),@($flt,'crop'),@($flt,'negate'),@($flt,'color'),@($flt,'format')
+          )
+          $bad = @()
+          foreach ($n in $need) { if ($n[0] -notmatch ("[\s,]" + [regex]::Escape($n[1]) + "[\s,]")) { $bad += $n[1] } }
+          if ($bad.Count -gt 0) { throw ("missing: " + ($bad -join ',')) }
+          Write-Host "all needed components present"
+          & $ff -hide_banner -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf scale=192:-2 -q:v 6 test.jpg
+          if (-not (Test-Path test.jpg)) { throw "thumbnail smoke test failed" }
+          Get-Item test.jpg | Select-Object Length
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outcome == 'success'
+        with:
+          name: ffpack
+          path: ffpack/*.exe
+          if-no-files-found: ignore
   build:
+    needs: ffmpeg
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -36,56 +105,63 @@ jobs:
           python tools/build_dict.py dl/kaikki.jsonl dl/dict.db dl/tat
           ls -la dl/dict.db
           rm dl/kaikki.jsonl
-      - name: Download ffmpeg (LGPL shared build, small)
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ffpack
+          path: ffpack
+      - name: Video tools pack (ffmpeg)
         shell: pwsh
         run: |
-          $ok = $false
-          foreach ($name in 'ffmpeg-master-latest-win64-lgpl-shared.zip','ffmpeg-master-latest-win64-gpl-shared.zip') {
-            try {
-              Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name" -OutFile ffmpeg.zip
-              $ok = $true; Write-Host "Using $name"; break
-            } catch { Write-Host "Could not download $name" }
+          New-Item -ItemType Directory -Force -Path packs/ffmpeg | Out-Null
+          if ((Test-Path ffpack/ffmpeg.exe) -and (Test-Path ffpack/ffprobe.exe)) {
+            Write-Host "Using the minimal custom ffmpeg build"
+            Copy-Item ffpack/ffmpeg.exe, ffpack/ffprobe.exe packs/ffmpeg/
+          } else {
+            Write-Host "Custom build not available, falling back to the BtbN LGPL shared build"
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile ffmpeg.zip
+            Expand-Archive ffmpeg.zip -DestinationPath ffx
+            $bin = (Get-ChildItem -Path ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+            Copy-Item (Join-Path $bin 'ffmpeg.exe'), (Join-Path $bin 'ffprobe.exe') packs/ffmpeg/
+            Copy-Item (Join-Path $bin '*.dll') packs/ffmpeg/
           }
-          if (-not $ok) { throw "ffmpeg download failed" }
-          Expand-Archive ffmpeg.zip -DestinationPath ffx
-          New-Item -ItemType Directory -Force -Path ffmpeg | Out-Null
-          $bin = (Get-ChildItem -Path ffx -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
-          Copy-Item (Join-Path $bin 'ffmpeg.exe') ffmpeg\
-          Copy-Item (Join-Path $bin 'ffprobe.exe') ffmpeg\
-          Copy-Item (Join-Path $bin '*.dll') ffmpeg\
-          Get-ChildItem ffmpeg | Select-Object Name, Length
-      - name: Publish app
+          Get-ChildItem packs/ffmpeg | Select-Object Name, Length
+      - name: Build app
         shell: pwsh
         run: |
-          dotnet publish src/VidLingo.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -p:DebugType=none -p:DebugSymbols=false -o out/app
-          dotnet publish ocr/VidLingoOcr.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VER -p:DebugType=none -p:DebugSymbols=false -o out/app
-          if (-not (Test-Path out/app/VidLingoOcr.exe)) { throw "VidLingoOcr.exe missing" }
-          if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) {
-            Write-Host "libvlc missing from publish output, copying from NuGet package"
-            $src = Get-ChildItem -Path $env:USERPROFILE\.nuget\packages\videolan.libvlc.windows -Recurse -Directory -Filter x64 | Select-Object -First 1
-            New-Item -ItemType Directory -Force -Path out/app/libvlc/win-x64 | Out-Null
-            Copy-Item -Recurse -Force "$($src.FullName)\*" out/app/libvlc/win-x64\
-          }
+          dotnet publish src/VidLingo.csproj -c Release -p:Version=$env:VER -o out/app
+          if (-not (Test-Path out/app/VidLingo.exe)) { throw "VidLingo.exe missing" }
           if (-not (Test-Path out/app/libvlc/win-x64/libvlc.dll)) { throw "libvlc.dll not found" }
-          # size: the 32-bit LibVLC copy and unused LibVLC parts are not needed
+          # size: keep only 64-bit parts and the LibVLC parts we use
           Remove-Item -Recurse -Force out/app/libvlc/win-x86 -ErrorAction SilentlyContinue
+          Get-ChildItem out/app/libvlc/win-x64 -Filter *.lib | Remove-Item -Force
           foreach ($d in 'lua','locale','hrtfs') { Remove-Item -Recurse -Force "out/app/libvlc/win-x64/$d" -ErrorAction SilentlyContinue }
-          foreach ($d in 'visualization','lua','stream_out','services_discovery') { Remove-Item -Recurse -Force "out/app/libvlc/win-x64/plugins/$d" -ErrorAction SilentlyContinue }
+          foreach ($d in 'visualization','lua','stream_out','services_discovery','text_renderer','spu','keystore','access_output','mux','meta_engine','video_splitter') { Remove-Item -Recurse -Force "out/app/libvlc/win-x64/plugins/$d" -ErrorAction SilentlyContinue }
           Remove-Item -Force out/app/libvlc/win-x64/plugins/plugins.dat -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path out/app/ffmpeg, out/app/data | Out-Null
-          Copy-Item ffmpeg\* out/app/ffmpeg\
-          Copy-Item dl/dict.db out/app/data/dict.db
+          # SQLite native library: keep only 64-bit, and also next to the exe
+          if (Test-Path out/app/runtimes/win-x64/native/e_sqlite3.dll) { Copy-Item out/app/runtimes/win-x64/native/e_sqlite3.dll out/app/e_sqlite3.dll }
+          Remove-Item -Recurse -Force out/app/runtimes -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force out/app/x86, out/app/arm -ErrorAction SilentlyContinue
+          if (-not (Test-Path out/app/e_sqlite3.dll)) { throw "e_sqlite3.dll missing" }
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md out/app\
-      - name: Zip portable
+          Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "app folder: {0:N1} MB" -f ($_.Sum/1MB) }
+      - name: Pack zips
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          $zip = (Resolve-Path release).Path + "\VidLingo-v$env:VER-win-x64-portable.zip"
+          New-Item -ItemType Directory -Force -Path packs/dict | Out-Null
+          Copy-Item dl/dict.db packs/dict/dict.db
+          $rel = (Resolve-Path release).Path
           $7z = Get-Command 7z -ErrorAction SilentlyContinue
           if (-not $7z -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) { $7z = "C:\Program Files\7-Zip\7z.exe" }
-          if ($7z) { Push-Location out/app; & $7z a -tzip -mx=9 -mfb=258 $zip * | Out-Null; Pop-Location }
-          else { Compress-Archive -Path out/app/* -DestinationPath $zip -CompressionLevel Optimal }
-          Get-ChildItem release
+          function MakeZip($srcDir, $zipPath) {
+            if ($7z) { Push-Location $srcDir; & $7z a -tzip -mx=9 -mfb=258 $zipPath * | Out-Null; Pop-Location }
+            else { Compress-Archive -Path "$srcDir/*" -DestinationPath $zipPath -CompressionLevel Optimal }
+          }
+          MakeZip (Resolve-Path packs/dict).Path "$rel\vidlingo-pack-dict.zip"
+          MakeZip (Resolve-Path packs/ffmpeg).Path "$rel\vidlingo-pack-ffmpeg.zip"
+          MakeZip (Resolve-Path out/app).Path "$rel\VidLingo-v$env:VER-win-x64-portable.zip"
+          Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
       - name: Installer (Inno Setup)
         shell: pwsh
         continue-on-error: true
@@ -102,7 +178,7 @@ jobs:
           DefaultGroupName=VidLingo
           OutputDir=$((Resolve-Path release).Path)
           OutputBaseFilename=VidLingo-Setup-v$env:VER
-          Compression=lzma2/max
+          Compression=lzma2/ultra64
           SolidCompression=yes
           ArchitecturesInstallIn64BitMode=x64compatible
           ArchitecturesAllowed=x64compatible
@@ -116,11 +192,19 @@ jobs:
           Name: "{autodesktop}\VidLingo"; Filename: "{app}\VidLingo.exe"
           [Run]
           Filename: "{app}\VidLingo.exe"; Description: "Launch VidLingo"; Flags: nowait postinstall skipifsilent
+          [Code]
+          function InitializeSetup(): Boolean;
+          var R: Cardinal;
+          begin
+            Result := True;
+            if (not RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', R)) or (R < 528040) then
+              Result := MsgBox('VidLingo needs .NET Framework 4.8. It is part of Windows 10 (version 1903 and later) and Windows 11, but it was not found on this PC. Install anyway?', mbConfirmation, MB_YESNO) = IDYES;
+          end;
           "@
           $iss = ($iss -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
           Set-Content -Path installer.iss -Value $iss -Encoding utf8
           & $iscc installer.iss
-          Get-ChildItem release
+          Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
       - name: Release
         shell: pwsh
         env:
@@ -129,10 +213,11 @@ jobs:
           $notes = @"
           **UNTESTED on Windows.** This build was produced by GitHub Actions and has never been run on a real Windows machine. Please test and report problems.
 
-          - ``VidLingo-Setup-v$env:VER.exe``: installer (if present; the portable zip always is).
+          - ``VidLingo-Setup-v$env:VER.exe``: small installer (the app and the video engine).
           - ``VidLingo-v$env:VER-win-x64-portable.zip``: unzip anywhere and run ``VidLingo.exe``.
+          - ``vidlingo-pack-dict.zip`` and ``vidlingo-pack-ffmpeg.zip``: optional components. The app offers to download them on first run (More > Components). Download them here only if you want to install them by hand ("Install from a zip file").
 
-          Includes LibVLC, ffmpeg (LGPL build) and an offline English-Arabic dictionary. See README and THIRD_PARTY_NOTICES.md for licences (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
+          Needs Windows 10 (version 1903 or later) or Windows 11 (.NET Framework 4.8, already included). See README and THIRD_PARTY_NOTICES.md for licences (GPL-3.0-or-later app; dictionary data CC BY-SA 4.0).
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
