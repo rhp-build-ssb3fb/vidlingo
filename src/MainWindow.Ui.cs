@@ -26,10 +26,13 @@ namespace VidLingo
         string _popupSurface = "";
 
         // ------------------------------------------------------------ subtitle words
+        string _curEnRaw = "";
+
         void RenderEnglish(string text)
         {
+            _curEnRaw = text ?? "";
             SubEn.Inlines.Clear();
-            foreach (Match m in TokenRx.Matches(text))
+            foreach (Match m in TokenRx.Matches(_curEnRaw))
             {
                 var tok = m.Value;
                 var cm = CoreRx.Match(tok);
@@ -42,14 +45,68 @@ namespace VidLingo
                 if (pre.Length > 0) SubEn.Inlines.Add(new Run(pre));
                 var run = new Run(word) { Cursor = Cursors.Hand };
                 bool saved = IsSavedWord(word);
-                if (saved) { run.Foreground = B("#FFD54F"); run.TextDecorations = TextDecorations.Underline; }
+                string state = WordStateOf(word);
+                string col = WordState.Color(state);
+                if (col != null) run.Foreground = B(col);
+                else if (saved) run.Foreground = B("#FFD54F");
+                if (saved) run.TextDecorations = TextDecorations.Underline;
+                if (WordState.Valid(state)) run.ToolTip = WordState.Label(state) + " · " + WordState.ArLabel(state) + "\nRight-click to change";
                 run.MouseEnter += (s, a) => run.Background = B("#66FFFFFF");
                 run.MouseLeave += (s, a) => run.Background = null;
                 string w2 = word;
                 run.MouseLeftButtonUp += (s, a) => { OnWordClick(w2); a.Handled = true; };
+                run.ContextMenu = WordMenu(word);
                 SubEn.Inlines.Add(run);
                 if (post.Length > 0) SubEn.Inlines.Add(new Run(post));
             }
+        }
+
+        /// <summary>The state of a word, looked up on the surface form and then on its lemma, so every form is recognised.</summary>
+        string WordStateOf(string surface)
+        {
+            if (_vocab == null) return "";
+            var s = DictDb.Norm(surface);
+            if (s.Length == 0) return "";
+            string st = _vocab.StateOf(s);
+            if (st.Length > 0) return st;
+            string lem = _dict != null ? DictDb.Norm(_dict.Lemma(s)) : s;
+            if (lem.Length > 0 && !string.Equals(lem, s, StringComparison.OrdinalIgnoreCase)) return _vocab.StateOf(lem);
+            return "";
+        }
+
+        /// <summary>Stores a state on the lemma so plurals and other forms follow the word.</summary>
+        void SetWordState(string surface, string state)
+        {
+            if (_vocab == null) return;
+            var s = DictDb.Norm(surface);
+            if (s.Length == 0) return;
+            string key = _dict != null ? DictDb.Norm(_dict.Lemma(s)) : s;
+            if (string.IsNullOrEmpty(key)) key = s;
+            _vocab.SetState(key, state);
+            RenderEnglish(_curEnRaw);
+            if (_view == "learn") FillLearn();
+            Toast(string.IsNullOrEmpty(state) ? "State cleared: " + surface : WordState.Label(state) + ": " + surface, 1600);
+        }
+
+        ContextMenu WordMenu(string surface)
+        {
+            var cm = new ContextMenu();
+            string cur = WordStateOf(surface);
+            foreach (var st in WordState.All)
+            {
+                var st2 = st;
+                var it = new MenuItem { Header = WordState.Label(st) + "  " + WordState.ArLabel(st), IsCheckable = true, IsChecked = cur == st };
+                it.Click += (s, a) => SetWordState(surface, st2);
+                cm.Items.Add(it);
+            }
+            var clear = new MenuItem { Header = "Clear state", IsEnabled = cur.Length > 0 };
+            clear.Click += (s, a) => SetWordState(surface, "");
+            cm.Items.Add(clear);
+            cm.Items.Add(new Separator());
+            var look = new MenuItem { Header = "Look up / save" };
+            look.Click += (s, a) => OnWordClick(surface);
+            cm.Items.Add(look);
+            return cm;
         }
 
         bool IsSavedWord(string surface)
@@ -182,6 +239,16 @@ namespace VidLingo
             if (!string.IsNullOrEmpty(r.Ipa)) pr.Children.Add(Chip(r.Ipa, "#363B59", "#E6E8F5"));
             if (r.Found && !string.Equals(head, DictDb.Norm(surface), StringComparison.OrdinalIgnoreCase)) pr.Children.Add(Chip("form: " + surface, "#363B59", "#AEB3D4"));
             body.Children.Add(pr);
+            string curState = WordStateOf(head);
+            var stRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            foreach (var st in WordState.All)
+            {
+                var st2 = st;
+                bool on = curState == st2;
+                stRow.Children.Add(Chip(WordState.ArLabel(st2) + " · " + WordState.Label(st2), on ? (WordState.Color(st2) ?? "#3A3F5E") : "#2E3350", on ? "#101322" : "#AEB3D4",
+                    () => { SetWordState(head, on ? "" : st2); BuildPopup(r, surface, onlineAr); }));
+            }
+            body.Children.Add(stRow);
             body.Children.Add(new Border { Height = 1, Background = B("#3A3F5E"), Margin = new Thickness(0, 8, 0, 10) });
 
             var scroll = new StackPanel();
@@ -297,6 +364,12 @@ namespace VidLingo
             NavSaved.Click += (s, a) => { _view = "saved"; RefreshPanel(); };
             NavDict.Click += (s, a) => { _view = "dict"; RefreshPanel(); };
             NavReview.Click += (s, a) => { _view = "review"; RefreshPanel(); };
+            NavLearn.Click += (s, a) => { _view = "learn"; RefreshPanel(); };
+            NavPump.Click += (s, a) => OpenPhrasePump();
+            LrnAll.Click += (s, a) => { _learnTab = "all"; FillLearn(); };
+            LrnMarked.Click += (s, a) => { _learnTab = "marked"; FillLearn(); };
+            LrnSaved.Click += (s, a) => { _learnTab = "saved"; FillLearn(); };
+            LrnSearch.TextChanged += (s, a) => FillLearn();
             TabEn.Click += (s, a) => { _arFirst = false; RefreshPanel(); };
             TabAr.Click += (s, a) => { _arFirst = true; RefreshPanel(); };
             SavedSearch.TextChanged += (s, a) => FillSaved();
@@ -316,6 +389,8 @@ namespace VidLingo
             ReviewView.Visibility = _view == "review" ? Visibility.Visible : Visibility.Collapsed;
             PlayView.Visibility = _view == "play" ? Visibility.Visible : Visibility.Collapsed;
             TrView.Visibility = _view == "tr" ? Visibility.Visible : Visibility.Collapsed;
+            LearnView.Visibility = _view == "learn" ? Visibility.Visible : Visibility.Collapsed;
+            NavLearn.Background = B(_view == "learn" ? "#6C63F2" : "#8A93A8");
             NavPlay.Background = B(_view == "play" ? "#6C63F2" : "#8A93A8");
             NavTr.Background = B(_view == "tr" ? "#6C63F2" : "#8A93A8");
             NavSaved.Background = B(_view == "saved" ? "#6C63F2" : "#8A93A8");
@@ -323,12 +398,175 @@ namespace VidLingo
             NavReview.Background = B(_view == "review" ? "#6C63F2" : "#8A93A8");
             TabEn.Background = B(!_arFirst ? "#6C63F2" : "#C5CCDA"); TabEn.Foreground = !_arFirst ? Brushes.White : Brushes.Black;
             TabAr.Background = B(_arFirst ? "#6C63F2" : "#C5CCDA"); TabAr.Foreground = _arFirst ? Brushes.White : Brushes.Black;
-            PanelTitle.Text = _view == "dict" ? "القاموس" : (_view == "review" ? "المراجعة" : (_view == "play" ? "قائمة التشغيل" : (_view == "tr" ? "النص" : "المفضلة")));
+            PanelTitle.Text = _view == "learn" ? "ماذا أتعلم" : _view == "dict" ? "القاموس" : (_view == "review" ? "المراجعة" : (_view == "play" ? "قائمة التشغيل" : (_view == "tr" ? "النص" : "المفضلة")));
             if (_view == "saved") FillSaved();
             else if (_view == "dict") FillDict();
             else if (_view == "review") StartReview();
+            else if (_view == "learn") FillLearn();
             else if (_view == "tr") { FillTranscript(); SyncTranscript(); }
             else FillPlaylist();
+        }
+
+        // ------------------------------------------------------------ what to learn
+        string _learnTab = "all";
+        readonly HashSet<string> _learnFilters = new HashSet<string>(WordState.All);
+
+        /// <summary>Word frequency across the loaded English subtitle track, keyed by lemma.</summary>
+        Dictionary<string, int> VideoFreq(out Dictionary<string, string> surfaces)
+        {
+            var f = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            surfaces = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (_en == null) return f;
+            foreach (var cue in _en)
+            {
+                foreach (Match m in Regex.Matches(cue.Text ?? "", @"[A-Za-z][A-Za-z'\-]*"))
+                {
+                    var n = DictDb.Norm(m.Value);
+                    if (n.Length < 2) continue;
+                    string key = _dict != null ? DictDb.Norm(_dict.Lemma(n)) : n;
+                    if (string.IsNullOrEmpty(key)) key = n;
+                    int c;
+                    f.TryGetValue(key, out c);
+                    f[key] = c + 1;
+                    if (!surfaces.ContainsKey(key)) surfaces[key] = m.Value;
+                }
+            }
+            return f;
+        }
+
+        void FillLearn()
+        {
+            if (_vocab == null) return;
+            LrnAll.Background = B(_learnTab == "all" ? "#6C63F2" : "#8A93A8");
+            LrnMarked.Background = B(_learnTab == "marked" ? "#6C63F2" : "#8A93A8");
+            LrnSaved.Background = B(_learnTab == "saved" ? "#6C63F2" : "#8A93A8");
+            LrnHost.Children.Clear();
+            string q = (LrnSearch.Text ?? "").Trim().ToLowerInvariant();
+            var states = _vocab.States;
+
+            if (_learnTab == "saved")
+            {
+                foreach (var v in _vocab.All(q))
+                {
+                    var it = v;
+                    LrnHost.Children.Add(Card(v.Word, v.Ar, v.Pos, v.Ipa, v.Definition, true, () => OnWordClick(it.Word), () => { _vocab.Remove(it.Word); FillLearn(); }));
+                }
+                if (LrnHost.Children.Count == 0) LrnHost.Children.Add(Tb("No saved words yet.", 14, "#8A93A8"));
+                return;
+            }
+
+            Dictionary<string, string> surfaces;
+            var freq = VideoFreq(out surfaces);
+
+            LrnFilters.Children.Clear();
+            var counts = new Dictionary<string, int>();
+            foreach (var st0 in WordState.All) counts[st0] = 0;
+            foreach (var kv in states) { int c; counts.TryGetValue(kv.Value, out c); counts[kv.Value] = c + 1; }
+            foreach (var st in WordState.All)
+            {
+                var st2 = st;
+                bool on = _learnFilters.Contains(st2);
+                string bg = on ? (WordState.Color(st2) ?? "#5A6180") : "#2E3350";
+                string fg = on ? "#101322" : "#8A93A8";
+                var b = new Border { Background = B(bg), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 5, 4), Cursor = Cursors.Hand };
+                b.Child = new TextBlock { Text = WordState.ArLabel(st2) + " (" + counts[st2] + ")", Foreground = B(fg), FontSize = 12 };
+                b.MouseLeftButtonUp += (s, a) => { if (on) _learnFilters.Remove(st2); else _learnFilters.Add(st2); FillLearn(); a.Handled = true; };
+                LrnFilters.Children.Add(b);
+            }
+
+            IEnumerable<KeyValuePair<string, int>> rows;
+            if (_learnTab == "marked")
+            {
+                rows = states.Where(kv => kv.Value == WordState.Marked).Select(kv => new KeyValuePair<string, int>(kv.Key, 0));
+                rows = rows.OrderByDescending(kv => { int c; freq.TryGetValue(kv.Key, out c); return c; });
+            }
+            else
+            {
+                rows = freq.OrderByDescending(kv => kv.Value)
+                    .Where(kv => { string st; states.TryGetValue(kv.Key, out st); return st == null || _learnFilters.Contains(st); });
+            }
+            if (q.Length > 0) rows = rows.Where(kv => kv.Key.ToLowerInvariant().Contains(q) || (surfaces.ContainsKey(kv.Key) && surfaces[kv.Key].ToLowerInvariant().Contains(q)));
+
+            int rank = 0;
+            foreach (var kv in rows.Take(300))
+            {
+                rank++;
+                string word = surfaces.ContainsKey(kv.Key) ? surfaces[kv.Key] : kv.Key;
+                string st; states.TryGetValue(kv.Key, out st);
+                var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var num = Tb(rank.ToString(), 11, "#6E7391"); num.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(num);
+                var w = Tb(word, 15, WordState.Color(st) ?? "#E6E8F5");
+                w.Cursor = Cursors.Hand; w.VerticalAlignment = VerticalAlignment.Center;
+                string w2 = word;
+                w.MouseLeftButtonUp += (s, a) => { OnWordClick(w2); a.Handled = true; };
+                Grid.SetColumn(w, 1); row.Children.Add(w);
+                var pill = new Border { Background = B(WordState.Color(st) ?? "#2E3350"), CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 1, 7, 1), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, Margin = new Thickness(4, 0, 0, 0) };
+                pill.Child = new TextBlock { Text = string.IsNullOrEmpty(st) ? "+" : WordState.ArLabel(st), Foreground = B(string.IsNullOrEmpty(st) ? "#8A93A8" : "#101322"), FontSize = 11 };
+                string key2 = kv.Key;
+                pill.MouseLeftButtonUp += (s, a) => { CycleState(key2); a.Handled = true; };
+                Grid.SetColumn(pill, 2); row.Children.Add(pill);
+                LrnHost.Children.Add(row);
+            }
+            if (rank == 0) LrnHost.Children.Add(Tb("Nothing here yet. Load a video with English subtitles to rank its words.", 13, "#8A93A8"));
+        }
+
+        void CycleState(string lemma)
+        {
+            if (_vocab == null) return;
+            string cur = _vocab.StateOf(lemma);
+            string next;
+            switch (cur)
+            {
+                case WordState.Known: next = WordState.Marked; break;
+                case WordState.Marked: next = WordState.DontLearn; break;
+                case WordState.DontLearn: next = WordState.Special; break;
+                case WordState.Special: next = ""; break;
+                default: next = WordState.Known; break;
+            }
+            _vocab.SetState(lemma, next);
+            RenderEnglish(_curEnRaw);
+            FillLearn();
+        }
+
+        // ------------------------------------------------------------ phrase pump
+        void OpenPhrasePump()
+        {
+            if (_vocab == null) return;
+            var cards = new List<PumpCard>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var v in _vocab.Due())
+            {
+                if (string.IsNullOrEmpty(v.ExampleEn) || !seen.Add(v.Word)) continue;
+                cards.Add(new PumpCard { Word = v.Word, Sentence = v.ExampleEn, Ar = v.ExampleAr ?? "" });
+            }
+            foreach (var v in _vocab.All())
+            {
+                if (cards.Count >= 60) break;
+                if (string.IsNullOrEmpty(v.ExampleEn) || !seen.Add(v.Word)) continue;
+                cards.Add(new PumpCard { Word = v.Word, Sentence = v.ExampleEn, Ar = v.ExampleAr ?? "" });
+            }
+            if (cards.Count == 0 && _en != null)
+            {
+                Dictionary<string, string> surfaces;
+                var freq = VideoFreq(out surfaces);
+                var states = _vocab.States;
+                foreach (var kv in freq.OrderByDescending(x => x.Value).Take(200))
+                {
+                    string st; states.TryGetValue(kv.Key, out st);
+                    if (st == WordState.Known || st == WordState.DontLearn) continue;
+                    string sentence = _en.Select(c => c.Text).FirstOrDefault(t => Regex.IsMatch(t ?? "", @"\b" + Regex.Escape(kv.Key) + @"\w{0,3}\b", RegexOptions.IgnoreCase));
+                    if (sentence == null) continue;
+                    cards.Add(new PumpCard { Word = surfaces[kv.Key], Sentence = sentence, Ar = "" });
+                    if (cards.Count >= 60) break;
+                }
+            }
+            var f = new PhrasePumpForm(cards, w => WordStateOf(w), (w, st) => SetWordState(w, st));
+            f.Owner = this;
+            f.ShowDialog();
         }
 
         Border Card(string word, string ar, string pos, string ipa, string def, bool saved, Action open, Action toggle, string audioUrl = null)
@@ -475,7 +713,42 @@ namespace VidLingo
         }
 
         // ------------------------------------------------------------ export
-        void DoExport(string kind)
+        async Task<Dictionary<string, Exporter.MediaClip>> BuildMedia(List<VocabItem> items)
+        {
+            var map = new Dictionary<string, Exporter.MediaClip>(StringComparer.OrdinalIgnoreCase);
+            string dir = Path.Combine(AppPaths.CacheDir, "media");
+            Directory.CreateDirectory(dir);
+            var paths = new List<string>();
+            if (!string.IsNullOrEmpty(_videoPath)) paths.Add(_videoPath);
+            if (_set.Recent != null) paths.AddRange(_set.Recent);
+            int n = 0;
+            foreach (var v in items)
+            {
+                if (v.VideoTime <= 0 || string.IsNullOrEmpty(v.Source)) continue;
+                string video = paths.FirstOrDefault(p => string.Equals(Path.GetFileName(p), v.Source, StringComparison.OrdinalIgnoreCase) && File.Exists(p));
+                if (video == null) continue;
+                string stem = "w" + Util.ShortHash(v.Word ?? "");
+                string jpg = Path.Combine(dir, stem + ".jpg");
+                string mp3 = Path.Combine(dir, stem + ".mp3");
+                try
+                {
+                    if (!File.Exists(jpg))
+                        await FF.Run(FF.Exe("ffmpeg"), new[] { "-y", "-v", "error", "-nostdin", "-ss", (v.VideoTime + 0.4).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-i", video, "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", jpg });
+                    if (!File.Exists(mp3))
+                        await FF.Run(FF.Exe("ffmpeg"), new[] { "-y", "-v", "error", "-nostdin", "-ss", Math.Max(0, v.VideoTime - 0.4).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), "-t", "3", "-i", video, "-vn", "-ac", "1", "-ar", "22050", "-b:a", "48k", mp3 });
+                    var clip = new Exporter.MediaClip();
+                    if (File.Exists(jpg)) clip.Image = jpg;
+                    if (File.Exists(mp3)) clip.Audio = mp3;
+                    if (clip.Image.Length > 0 || clip.Audio.Length > 0) map[(v.Word ?? "").ToLowerInvariant()] = clip;
+                    n++;
+                    if (n % 5 == 0) Toast("Cutting screenshots and audio: " + n + " words", 1200);
+                }
+                catch (Exception ex) { AppPaths.Log("media " + v.Word + ": " + ex.Message); }
+            }
+            return map;
+        }
+
+        async void DoExport(string kind)
         {
             if (_vocab == null) return;
             var items = _vocab.All();
@@ -487,7 +760,18 @@ namespace VidLingo
             if (dlg.ShowDialog() != true) return;
             try
             {
-                if (kind == "apkg") Exporter.Apkg(items, dlg.FileName);
+                if (kind == "apkg")
+                {
+                    Dictionary<string, Exporter.MediaClip> media = null;
+                    bool withMedia = MessageBox.Show("Include a screenshot and a 3 second audio clip for each word? They are cut from the video files, so this takes a while for a long list.", "VidLingo", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                    if (withMedia)
+                    {
+                        Toast("Cutting screenshots and audio...", 3000);
+                        media = await BuildMedia(items);
+                        if (media.Count == 0) Toast("No video found for these words, exporting text only.", 4000);
+                    }
+                    Exporter.Apkg(items, dlg.FileName, "VidLingo English", media);
+                }
                 else if (kind == "xlsx") Exporter.Xlsx(items, dlg.FileName);
                 else Exporter.Csv(items, dlg.FileName);
                 Toast("Exported " + items.Count + " words to " + dlg.FileName, 5000);
