@@ -24,6 +24,13 @@ namespace VidLingo
                 word TEXT PRIMARY KEY, state TEXT, added TEXT)");
             RefreshKeys();
             LoadStates();
+            try
+            {
+                int imported = SharedVocab.ImportHoverDict();
+                if (imported > 0) AppPaths.Log("imported " + imported + " HoverDict saved words into the shared file");
+            }
+            catch { }
+            MergeSharedStates();
         }
 
         void Exec(string sql)
@@ -101,6 +108,42 @@ namespace VidLingo
                     _states[w] = state;
                 }
             }
+            try { SharedVocab.Update(w, "en", x => { x.State = WordState.ToShared(state); }); } catch { }
+        }
+
+        /// <summary>Pulls the states other apps wrote into the shared file, and publishes our own.</summary>
+        void MergeSharedStates()
+        {
+            try
+            {
+                var shared = SharedVocab.Load();
+                if (shared.Count == 0) return;
+                bool changed = false;
+                lock (_lock)
+                {
+                    foreach (var kv in shared)
+                    {
+                        string st = WordState.FromShared(kv.Value.State);
+                        string w = kv.Value.Word.ToLowerInvariant();
+                        string cur;
+                        _states.TryGetValue(w, out cur);
+                        if (!string.IsNullOrEmpty(st) && st != cur) { _states[w] = st; changed = true; }
+                    }
+                }
+                if (changed) SaveStatesToShared();
+            }
+            catch (Exception ex) { AppPaths.Log("shared merge: " + ex.Message); }
+        }
+
+        void SaveStatesToShared()
+        {
+            Dictionary<string, string> copy;
+            lock (_lock) copy = new Dictionary<string, string>(_states);
+            foreach (var kv in copy)
+            {
+                var st = kv.Value;
+                SharedVocab.Update(kv.Key, "en", w => { w.State = WordState.ToShared(st); });
+            }
         }
 
         public bool IsSaved(string lemmaOrSurface)
@@ -130,6 +173,25 @@ namespace VidLingo
                 cmd.ExecuteNonQuery();
             }
             RefreshKeys();
+            try
+            {
+                SharedVocab.Update(v.Word, "en", x =>
+                {
+                    x.Saved = true;
+                    x.Ar = v.Ar ?? "";
+                    x.Ipa = v.Ipa ?? "";
+                    x.Pos = v.Pos ?? "";
+                    x.Definition = v.Definition ?? "";
+                    x.Source = v.Source ?? "";
+                    x.VideoTime = v.VideoTime;
+                    x.Due = v.Due ?? "";
+                    x.Interval = v.Interval;
+                    x.Ease = v.Ease;
+                    x.Reps = v.Reps;
+                    x.Lapses = v.Lapses;
+                });
+            }
+            catch { }
         }
 
         public void Remove(string word)
@@ -142,6 +204,7 @@ namespace VidLingo
                 cmd.ExecuteNonQuery();
             }
             RefreshKeys();
+            try { SharedVocab.Update(word, "en", x => { x.Saved = false; }); } catch { }
         }
 
         public List<VocabItem> All(string filter = "")
