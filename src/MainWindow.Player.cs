@@ -784,6 +784,8 @@ namespace VidLingo
             cm.Items.Add(Mi("Check for updates", CheckUpdateNow));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Open the video's folder", OpenVideoFolder));
+            cm.Items.Add(Mi("Add to the Windows Open With list", RegisterOpenWith));
+            cm.Items.Add(Mi("Remove from the Open With list", UnregisterOpenWith));
             cm.Items.Add(Mi("Open log file", OpenLogFile));
             cm.Items.Add(Mi("Copy diagnostics", CopyDiagnostics));
             cm.Items.Add(new Separator());
