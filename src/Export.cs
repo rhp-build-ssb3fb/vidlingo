@@ -141,8 +141,8 @@ namespace VidLingo
                 {
                     var f = new[] { H(v.Word), H(v.Ipa), H(v.Pos), H(v.Ar), H(v.Definition), H(v.ExampleEn), H(v.ExampleAr), H(v.Source) };
                     string flds2 = string.Join("\u001f", f);
-                    string guid = Convert.ToBase64String(SHA1.HashData(Encoding.UTF8.GetBytes("vidlingo:" + v.Word))).Substring(0, 10).Replace('+', 'a').Replace('/', 'b');
-                    long csum = Convert.ToInt64(Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(f[0]))).Substring(0, 8), 16);
+                    string guid = Convert.ToBase64String(Compat.Sha1(Encoding.UTF8.GetBytes("vidlingo:" + v.Word))).Substring(0, 10).Replace('+', 'a').Replace('/', 'b');
+                    long csum = Convert.ToInt64(Compat.Hex(Compat.Sha1(Encoding.UTF8.GetBytes(f[0]))).Substring(0, 8), 16);
                     Exec("INSERT INTO notes VALUES($id,$g,$mid,$mod,-1,'',$flds,$sfld,$csum,0,'')",
                         ("$id", nid), ("$g", guid), ("$mid", modelId), ("$mod", nowS), ("$flds", flds2), ("$sfld", f[0]), ("$csum", csum));
                     for (int ord = 0; ord < 2; ord++)
