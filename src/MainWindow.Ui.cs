@@ -383,7 +383,7 @@ namespace VidLingo
             var hg = new Grid();
             hg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             hg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            hg.Children.Add(Tb(head, 24, "#FFFFFF", FontWeights.Bold));
+            hg.Children.Add(Tb(Syll.WithDots(head, r.Syllables), 24, "#FFFFFF", FontWeights.Bold));
             var icons = new StackPanel { Orientation = Orientation.Horizontal };
             bool saved = _vocab != null && (_vocab.IsSaved(head) || _vocab.IsSaved(DictDb.Norm(surface)));
             Button star = null;
