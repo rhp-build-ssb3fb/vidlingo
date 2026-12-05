@@ -8,6 +8,21 @@ namespace VidLingo
         public static string StartFile;
         protected override void OnStartup(StartupEventArgs e)
         {
+            // A hard failure before the window exists leaves no trace on a CI machine, so the first
+            // thing we do is put a crash file next to the self-test report.
+            try { OnStartupCore(e); }
+            catch (Exception ex)
+            {
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vidlingo-startup-error.txt"), ex.ToString()); } catch { }
+                foreach (var a in e.Args)
+                    try { System.IO.File.WriteAllText(a + ".error.txt", ex.ToString()); } catch { }
+                try { MessageBox.Show("VidLingo could not start: " + ex.Message, "VidLingo"); } catch { }
+                Shutdown(2);
+            }
+        }
+
+        void OnStartupCore(StartupEventArgs e)
+        {
             // Numbers, dates and sorting must not follow the machine's language.
             // On an Arabic Windows the culture is ar-EG, and culture-sensitive parsing of
             // file formats (subtitles, JSON, CSV) then behaves differently - or throws.
@@ -26,7 +41,7 @@ namespace VidLingo
                     StartupUri = null;
                     string rep = i + 1 < e.Args.Length ? e.Args[i + 1] : "selftest.txt";
                     int code = Selftest.Run(rep);
-                    Shutdown(code);
+                    Environment.Exit(code);
                     return;
                 }
                 if (a == "--render")
@@ -34,18 +49,18 @@ namespace VidLingo
                     StartupUri = null;
                     string dir = i + 1 < e.Args.Length ? e.Args[i + 1] : "render";
                     int code = Selftest.Render(dir);
-                    Shutdown(code);
+                    Environment.Exit(code);
                     return;
                 }
             }
             if (e.Args.Length > 0) StartFile = e.Args[0];
+            base.OnStartup(e);
             DispatcherUnhandledException += (s, ex) =>
             {
                 AppPaths.Log("UNHANDLED: " + ex.Exception);
                 MessageBox.Show("Unexpected error: " + ex.Exception.Message + "\n\nDetails saved to " + AppPaths.LogFile, "VidLingo");
                 ex.Handled = true;
             };
-            base.OnStartup(e);
         }
     }
 }
