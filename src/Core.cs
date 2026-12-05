@@ -68,6 +68,7 @@ namespace VidLingo
         public bool ShowAr { get; set; } = true;
         public bool PacksPrompted { get; set; } = false;
         public bool Karaoke { get; set; } = true;
+        public bool HoverWand { get; set; } = true;
         public string KaraokeColor { get; set; } = "#7734C759";
         public string PacksDir { get; set; } = "";
 
