@@ -59,6 +59,7 @@ namespace VidLingo
         public bool PacksPrompted { get; set; } = false;
         public bool Karaoke { get; set; } = true;
         public string KaraokeColor { get; set; } = "#7734C759";
+        public string PacksDir { get; set; } = "";
 
         public static Settings Load()
         {
