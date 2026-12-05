@@ -11,8 +11,19 @@ Free, open-source Windows 10/11 desktop app for learning English from your own v
 - Every English subtitle word is clickable. A dictionary popup opens over the video: Arabic meaning, English definition, pronunciation, examples (with Arabic), synonyms, antonyms and word forms. Offline dictionary built from Wiktionary + WordNet + Tatoeba.
 - Star words to save them. Saved words are highlighted in the subtitles. Vocabulary list (English / Arabic card view), dictionary search (English or Arabic), spaced-repetition review, export to Anki (.apkg), Excel (.xlsx) and CSV.
 
+## Player features (v1.1)
+- Drag and drop: video files (one or many) and subtitle files (.srt .ass .ssa .vtt) onto the window or the video.
+- Seek: Left / Right 5 s, Shift 10 s, Ctrl 30 s, also as buttons (-30 -10 -5 +5 +10 +30). Click or drag the timeline. Hover the timeline for a thumbnail, time and the subtitle at that point. 0-9 keys jump to 0-90%. Go to time (Ctrl+G). Chapters.
+- Speed 0.25x to 3x, frame step (. and ,), A-B loop (L), volume 0-150% (Up/Down, mouse wheel), mute, fullscreen (F, Enter, double-click) with auto-hiding controls.
+- Playlist: all videos of the folder are queued in natural order, previous / next (PageUp / PageDown), auto-play next, add more videos, playlist tab.
+- Resume position per file, recent files list.
+- Audio track, English track and Arabic track switching (buttons or K / J / U keys).
+- Subtitles: delay (Z / X, menu), size (+ / -), font, bold, background, vertical position, show / hide (V), hide Arabic line (H), audio delay.
+- Screenshot (S, saved to Pictures\VidLingo), always on top (T), aspect ratio, copy subtitle text (Ctrl+C), keyboard shortcut list (F1).
+- Language learning: previous / next line (A / D), replay line (R), loop the current line (C), pause after each line (B), transcript tab (click a line to jump), word click dictionary popup, saved words highlighted, review, Anki / Excel / CSV export.
+
 ## Keys
-Space play/pause, Left/Right 5 s, A / D previous / next subtitle line, R replay line, F fullscreen, Esc close popup.
+Press F1 in the app for the full list. Main ones: Space play/pause, Left/Right seek, A / D previous / next line, R replay line, C loop line, F fullscreen, Esc close popup.
 
 ## Install
 Download `VidLingo-Setup-vX.Y.Z.exe` (installer) or the portable `.zip` from Releases. No other install is needed (.NET, VLC and ffmpeg are bundled).
