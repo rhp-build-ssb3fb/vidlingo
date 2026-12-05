@@ -714,6 +714,7 @@ namespace VidLingo
             cm.Items.Add(Mi("Resume where I left off", () => { _set.ResumeEnabled = !_set.ResumeEnabled; }, _set.ResumeEnabled));
             cm.Items.Add(Mi("Play next video automatically", () => { _set.AutoNext = !_set.AutoNext; }, _set.AutoNext));
             cm.Items.Add(new Separator());
+            cm.Items.Add(Mi("Components (dictionary, video tools)...", () => ShowComponents(false)));
             cm.Items.Add(Mi("Keyboard shortcuts", ShowShortcuts, null, "F1"));
             cm.IsOpen = true;
         }
@@ -764,6 +765,17 @@ F1  or  ?             this list
 
 Drag and drop video files (or several) onto the window to play them.
 Drop .srt / .ass / .ssa / .vtt files to load subtitles.";
+
+        void ShowComponents(bool firstRun)
+        {
+            ComponentsDialog.Show(this, () =>
+            {
+                _dict = new DictDb(AppPaths.DictDb);
+                _curEn = -2;
+                Toast("Components installed.", 2500);
+                if (_dict.Available) RefreshPanel();
+            }, firstRun);
+        }
 
         void ShowShortcuts()
         {
