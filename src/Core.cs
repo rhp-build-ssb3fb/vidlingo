@@ -29,7 +29,7 @@ namespace VidLingo
                 return d;
             }
         }
-        public static string DictDb => Path.Combine(BaseDir, "data", "dict.db");
+        public static string DictDb { get { var p = Packs.PackFile("dict", "dict.db"); return File.Exists(p) ? p : Path.Combine(BaseDir, "data", "dict.db"); } }
         public static string VocabDb => Path.Combine(DataDir, "vocab.db");
         public static string SettingsFile => Path.Combine(DataDir, "settings.json");
         public static string LogFile => Path.Combine(DataDir, "log.txt");
@@ -56,6 +56,7 @@ namespace VidLingo
         public int SubBg { get; set; } = 176;
         public double SubBottom { get; set; } = 26;
         public bool ShowAr { get; set; } = true;
+        public bool PacksPrompted { get; set; } = false;
 
         public static Settings Load()
         {
