@@ -20,7 +20,10 @@ namespace VidLingo
                 id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT UNIQUE, surface TEXT, pos TEXT, ipa TEXT, ar TEXT,
                 definition TEXT, example_en TEXT, example_ar TEXT, source TEXT, video_time REAL, added TEXT,
                 interval REAL, ease REAL, due TEXT, reps INTEGER, lapses INTEGER)");
+            Exec(@"CREATE TABLE IF NOT EXISTS wordstate(
+                word TEXT PRIMARY KEY, state TEXT, added TEXT)");
             RefreshKeys();
+            LoadStates();
         }
 
         void Exec(string sql)
@@ -47,6 +50,57 @@ namespace VidLingo
                 }
             }
             SavedKeys = s;
+        }
+
+        readonly Dictionary<string, string> _states = new Dictionary<string, string>();
+
+        /// <summary>Word states keyed by lemma: known, suggested, marked, dontlearn, special.</summary>
+        public Dictionary<string, string> States { get { lock (_lock) { return new Dictionary<string, string>(_states); } } }
+
+        void LoadStates()
+        {
+            var d = new Dictionary<string, string>();
+            lock (_lock)
+            {
+                using var cmd = _c.CreateCommand();
+                cmd.CommandText = "SELECT word, state FROM wordstate";
+                using var rd = cmd.ExecuteReader();
+                while (rd.Read()) if (!rd.IsDBNull(1)) d[rd.GetString(0)] = rd.GetString(1);
+            }
+            lock (_lock) { _states.Clear(); foreach (var kv in d) _states[kv.Key] = kv.Value; }
+        }
+
+        public string StateOf(string word)
+        {
+            var w = (word ?? "").ToLowerInvariant();
+            if (w.Length == 0) return "";
+            lock (_lock) { string s; return _states.TryGetValue(w, out s) ? s : ""; }
+        }
+
+        public void SetState(string word, string state)
+        {
+            var w = (word ?? "").ToLowerInvariant();
+            if (w.Length == 0) return;
+            lock (_lock)
+            {
+                using var cmd = _c.CreateCommand();
+                if (string.IsNullOrEmpty(state))
+                {
+                    cmd.CommandText = "DELETE FROM wordstate WHERE word=$w";
+                    cmd.Parameters.AddWithValue("$w", w);
+                    cmd.ExecuteNonQuery();
+                    _states.Remove(w);
+                }
+                else
+                {
+                    cmd.CommandText = "INSERT OR REPLACE INTO wordstate(word,state,added) VALUES($w,$s,$a)";
+                    cmd.Parameters.AddWithValue("$w", w);
+                    cmd.Parameters.AddWithValue("$s", state);
+                    cmd.Parameters.AddWithValue("$a", Now());
+                    cmd.ExecuteNonQuery();
+                    _states[w] = state;
+                }
+            }
         }
 
         public bool IsSaved(string lemmaOrSurface)
