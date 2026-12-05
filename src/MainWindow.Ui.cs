@@ -289,6 +289,7 @@ namespace VidLingo
 
         /// <summary>Opens the word card for the offscreen render harness (CI takes a picture of it).</summary>
         internal void SelfTestOpenCard(string word) { try { ShowPopup(word); } catch { } }
+        internal Border SelfTestPopup() { return PopupHost; }
 
         void ClosePopup()
         {
