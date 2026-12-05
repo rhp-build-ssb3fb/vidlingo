@@ -265,7 +265,65 @@ namespace VidLingo
             foreach (var width in new[] { 980.0, 600.0 })
                 failures += Shot(outDir, width, null);
             failures += Shot(outDir, 980.0, "water");
+            failures += ShotLearn(outDir);
             return failures == 0 ? 0 : 1;
+        }
+
+        // Our own sample lesson: no dictionary or third-party text goes into a published picture.
+        const string SampleLesson =
+@"Our garden needs water every morning in summer.
+حديقتنا تحتاج إلى الماء كل صباح في الصيف.
+The soil dries quickly when the wind is strong.
+تتجف التربة بسرعة عندما تكون الرياح قوية.
+We planted seeds near the wall last week.
+زرعنا البذور قرب الحائط الأسبوع الماضي.
+The leaves are still small but the roots are deep.
+الأوراق ما زالت صغيرة لكن الجذور عميقة.
+My neighbour gave me a basket of fresh tomatoes.
+أعطاني جاري سلة من الطماطم الطازجة.
+We will harvest the beans before the rain comes.
+سنحصد الفاصولياء قبل أن يأتي المطر.
+Shade keeps the young plants cool at noon.
+الظل يحفظ النباتات الصغيرة باردة عند الظهيرة.
+Water the garden slowly so the soil can drink.
+اسقِ الحديقة ببطء حتى تشرب التربة.
+";
+
+        static int ShotLearn(string outDir)
+        {
+            try
+            {
+                string fixture = Path.Combine(outDir, "lesson-sample.txt");
+                File.WriteAllText(fixture, SampleLesson, new UTF8Encoding(true));
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                f.Width = 1280; f.Height = 820;
+                f.WindowStartupLocation = WindowStartupLocation.Manual;
+                f.Left = -10000; f.Top = -10000;
+                f.ShowInTaskbar = false;
+                f.Show();
+                f.LoadText(File.ReadAllText(fixture), Path.GetFileName(fixture));
+                f.UpdateLayout();
+                var root = (FrameworkElement)f.Content;
+                root.Measure(new Size(1280, 820));
+                root.Arrange(new Rect(0, 0, 1280, 820));
+                root.UpdateLayout();
+                var bmp = new RenderTargetBitmap(1280, 820, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                string path = Path.Combine(outDir, "learn-1280.png");
+                using (var fs = File.Create(path)) enc.Save(fs);
+                var kw = f.RankKeyWords();
+                Console.WriteLine("PASS learn: " + f.Blocks.Count + " blocks, " + kw.Count + " key words, first "
+                    + (kw.Count > 0 ? kw[0].Key + " x" + kw[0].Value : "none") + ", rendered " + path);
+                f.Close();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("FAIL learn render: " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
         }
 
         static int Shot(string outDir, double width, string cardWord)
