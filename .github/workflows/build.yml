@@ -32,7 +32,7 @@ jobs:
             --enable-protocol=file,pipe \
             --enable-demuxer=matroska,mov,avi,mpegts,mpegps,asf,flv,ogg,srt,ass,webvtt,subviewer,microdvd,sami,mpl2 \
             --enable-parser=h264,hevc,aac,ac3,mpeg4video,mpegvideo,mpegaudio,vp8,vp9,dvdsub,dvbsub \
-            --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,vp8,vp9,msmpeg4v3,wmv1,wmv2,wmv3,vc1,mjpeg,rawvideo,subrip,srt,ass,ssa,webvtt,mov_text,dvdsub,dvbsub,pgssub,text,subviewer,microdvd,sami,movtext \
+            --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,vp8,vp9,msmpeg4v3,wmv1,wmv2,wmv3,vc1,mjpeg,rawvideo,wrapped_avframe,subrip,srt,ass,ssa,webvtt,mov_text,dvdsub,dvbsub,pgssub,text,subviewer,microdvd,sami,movtext \
             --enable-encoder=mjpeg,rawvideo,srt,subrip,webvtt,ass,ssa \
             --enable-muxer=srt,webvtt,ass,image2,mjpeg,rawvideo,null \
             --enable-indev=lavfi \
@@ -56,7 +56,7 @@ jobs:
           $flt = & $ff -hide_banner -filters | Out-String
           $need = @(
             @($dec,'h264'),@($dec,'hevc'),@($dec,'vp9'),@($dec,'subrip'),@($dec,'ass'),@($dec,'mov_text'),@($dec,'dvdsub'),@($dec,'pgssub'),@($dec,'dvbsub'),@($dec,'webvtt'),
-            @($enc,'mjpeg'),@($enc,'rawvideo'),@($enc,'srt'),
+            @($dec,'wrapped_avframe'),@($enc,'mjpeg'),@($enc,'rawvideo'),@($enc,'srt'),
             @($mux,'srt'),@($mux,'rawvideo'),@($mux,'image2'),
             @($dem,'matroska'),@($dem,'mov'),@($dem,'avi'),@($dem,'mpegts'),@($dem,'lavfi'),
             @($flt,'overlay'),@($flt,'scale'),@($flt,'crop'),@($flt,'negate'),@($flt,'color'),@($flt,'format')
@@ -68,6 +68,17 @@ jobs:
           & $ff -hide_banner -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf negate,scale=192:-2 -q:v 6 test.jpg
           if (-not (Test-Path test.jpg)) { throw "thumbnail smoke test failed" }
           Get-Item test.jpg | Select-Object Length
+          # OCR pipeline: exactly what VidLingo runs to read burned-in subtitles
+          & $ff -hide_banner -y -v error -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -c:v mjpeg -q:v 5 test.avi
+          if (-not (Test-Path test.avi)) { throw "test video encode failed" }
+          & $ff -hide_banner -y -v error -nostdin -i test.avi -f lavfi -i "color=c=black:s=320x180:r=5" -filter_complex "[1:v][0:v]overlay=eof_action=pass,crop=320:90:0:90,scale=320:64,format=gray,negate" -t 1 -f rawvideo -pix_fmt gray raw.bin
+          if (-not (Test-Path raw.bin)) { throw "OCR frame pipeline failed" }
+          $rawLen = (Get-Item raw.bin).Length
+          if ($rawLen -lt 32000) { throw ("OCR frame pipeline produced only " + $rawLen + " bytes") }
+          "1`n00:00:01,000 --> 00:00:03,000`nhello`n" | Set-Content test.srt -Encoding utf8
+          & $ff -hide_banner -y -v error -i test.srt -f srt out.srt
+          if (-not (Test-Path out.srt)) { throw "subtitle conversion failed" }
+          Write-Host ("smoke tests passed: thumbnail, OCR frames " + $rawLen + " bytes, srt")
       - uses: actions/upload-artifact@v4
         if: steps.check.outcome == 'success'
         with:
