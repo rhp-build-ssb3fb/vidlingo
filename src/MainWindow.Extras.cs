@@ -216,6 +216,162 @@ namespace VidLingo
             });
         }
 
+
+        // ------------------------------------------------------------ update check
+        string _updateUrl = "";
+        public static string LatestReleasePage = "https://github.com/rhp-build-ssb3fb/vidlingo/releases/latest";
+
+        async void CheckUpdateIfDue()
+        {
+            try
+            {
+                var today = DateTime.Now.ToString("yyyy-MM-dd");
+                if (_set.UpdateCheckedDay == today) return;
+                _set.UpdateCheckedDay = today; _set.Save();
+                await Task.Delay(4000);
+                using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+                {
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("VidLingo");
+                    var json = await http.GetStringAsync("https://api.github.com/repos/rhp-build-ssb3fb/vidlingo/releases/latest");
+                    var m = System.Text.RegularExpressions.Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                    if (!m.Success) return;
+                    var tag = m.Groups[1].Value.TrimStart('v');
+                    if (!IsNewer(tag, Packs.Version)) return;
+                    _updateUrl = LatestReleasePage;
+                    Toast("Version " + tag + " is available (you have " + Packs.Version + "). More > Check for updates opens the download page.", 9000);
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("update check: " + ex.Message); }
+        }
+
+        static bool IsNewer(string remote, string local)
+        {
+            try
+            {
+                var a = remote.Split('.'); var b = local.Split('.');
+                for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+                {
+                    int x = 0, y = 0;
+                    if (i < a.Length) int.TryParse(a[i], out x);
+                    if (i < b.Length) int.TryParse(b[i], out y);
+                    if (x != y) return x > y;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        void CheckUpdateNow()
+        {
+            try { Process.Start(LatestReleasePage); } catch (Exception ex) { Toast("Could not open the browser: " + ex.Message, 3000); }
+        }
+
+        // ------------------------------------------------------------ bilingual SRT
+        void ExportBilingualSrt()
+        {
+            if (_en == null || _en.Count == 0) { Toast("Load English subtitles first", 2000); return; }
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Subtitle file|*.srt",
+                FileName = (string.IsNullOrEmpty(_videoPath) ? "subtitles" : Path.GetFileNameWithoutExtension(_videoPath)) + ".bilingual.srt"
+            };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                int n = 0;
+                foreach (var c in _en)
+                {
+                    n++;
+                    var ar = ArabicFor(c);
+                    sb.AppendLine(n.ToString());
+                    sb.AppendLine(SrtTime(c.Start) + " --> " + SrtTime(c.End));
+                    sb.AppendLine((c.Text ?? "").Trim());
+                    if (!string.IsNullOrWhiteSpace(ar)) sb.AppendLine(ar.Trim());
+                    sb.AppendLine();
+                }
+                File.WriteAllText(dlg.FileName, sb.ToString(), new System.Text.UTF8Encoding(true));
+                Toast("Saved " + n + " lines with the Arabic under each: " + Path.GetFileName(dlg.FileName), 4000);
+            }
+            catch (Exception ex) { Toast("Could not save: " + ex.Message, 3500); }
+        }
+
+        static string SrtTime(double sec)
+        {
+            if (sec < 0) sec = 0;
+            var t = TimeSpan.FromSeconds(sec);
+            return string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00},{3:000}", (int)t.TotalHours, t.Minutes, t.Seconds, t.Milliseconds);
+        }
+
+        // ------------------------------------------------------------ line bookmarks
+        readonly List<double> _bookmarks = new List<double>();
+
+        void ToggleBookmark()
+        {
+            if (_en.Count == 0 || _mp == null) { Toast("Load English subtitles first", 1800); return; }
+            double t = _mp.Time / 1000.0 + _offset;
+            int idx = FindCue(_en, t);
+            double at = idx >= 0 ? _en[idx].Start : t;
+            var hit = _bookmarks.FirstOrDefault(b => Math.Abs(b - at) < 0.5);
+            if (hit > 0 || _bookmarks.Any(b => Math.Abs(b - at) < 0.5))
+            {
+                _bookmarks.RemoveAll(b => Math.Abs(b - at) < 0.5);
+                Toast("Bookmark removed (" + _bookmarks.Count + " left)", 1500);
+            }
+            else
+            {
+                _bookmarks.Add(at);
+                _bookmarks.Sort();
+                Toast("Bookmarked at " + Util.FmtTime(at) + " (" + _bookmarks.Count + " total)", 1800);
+            }
+        }
+
+        void JumpBookmark(int dir)
+        {
+            if (_bookmarks.Count == 0) { Toast("No bookmarks yet - press F2 on a line", 2000); return; }
+            double now = (_mp?.Time ?? 0) / 1000.0 + _offset;
+            double target = double.NaN;
+            if (dir > 0) { foreach (var b in _bookmarks) if (b > now + 0.4) { target = b; break; } }
+            else { for (int i = _bookmarks.Count - 1; i >= 0; i--) if (_bookmarks[i] < now - 0.4) { target = _bookmarks[i]; break; } }
+            if (double.IsNaN(target)) { Toast(dir > 0 ? "No bookmark after this point" : "No bookmark before this point", 1800); return; }
+            SeekMs((long)((target - _offset) * 1000) + 30);
+            Toast("Bookmark " + Util.FmtTime(target), 1200);
+        }
+
+        // ------------------------------------------------------------ listening mode
+        bool _listenMode;
+        void ToggleListeningMode()
+        {
+            _listenMode = !_listenMode;
+            ApplyListeningMode();
+            Toast(_listenMode ? "Listening mode: English hidden, Arabic kept. Try to hear the line first." : "Listening mode off", 2400);
+        }
+
+        void ApplyListeningMode()
+        {
+            try
+            {
+                SubEn.Visibility = _listenMode ? Visibility.Collapsed : Visibility.Visible;
+                SubAr.Visibility = _listenMode && !_set.ShowAr ? Visibility.Collapsed : Visibility.Visible;
+            }
+            catch { }
+        }
+
+        // ------------------------------------------------------------ last video on startup
+        void OpenLastVideoIfWanted()
+        {
+            try
+            {
+                if (!_set.ResumeEnabled) return;
+                if (!string.IsNullOrEmpty(App.StartFile)) return;
+                if (_set.Recent == null || _set.Recent.Count == 0) return;
+                var last = _set.Recent[0];
+                if (File.Exists(last) && MessageBox.Show("Continue with " + Path.GetFileName(last) + "?", "VidLingo", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                    OpenFromUser(last);
+            }
+            catch (Exception ex) { AppPaths.Log("open last: " + ex.Message); }
+        }
+
         void ShowChapters()
         {
             var cm = NewMenu(BtnMore);
