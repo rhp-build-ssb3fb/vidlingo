@@ -48,7 +48,8 @@ namespace VidLingo
             var o = cmd.ExecuteScalar() as byte[];
             if (o == null) return null;
             using var ms = new MemoryStream(o);
-            using var z = new ZLibStream(ms, CompressionMode.Decompress);
+            ms.ReadByte(); ms.ReadByte();
+            using var z = new DeflateStream(ms, CompressionMode.Decompress);
             using var sr = new StreamReader(z, Encoding.UTF8);
             return sr.ReadToEnd();
         }
