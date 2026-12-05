@@ -53,5 +53,29 @@ namespace VidLingo
         }
 
         public static bool Valid(string s) { return !string.IsNullOrEmpty(s) && Array.IndexOf(All, s) >= 0; }
+
+        /// <summary>The shared store's closed set is known / tolearn / dontlearn / none.
+        /// Special has no shared value yet, so it is written as no state and stays local.</summary>
+        public static string ToShared(string s)
+        {
+            switch (s)
+            {
+                case Known: return SharedVocab.Known;
+                case Marked: return SharedVocab.ToLearn;
+                case DontLearn: return SharedVocab.DontLearn;
+                default: return SharedVocab.None;
+            }
+        }
+
+        public static string FromShared(string s)
+        {
+            switch ((s ?? "").Trim().ToLowerInvariant())
+            {
+                case "known": return Known;
+                case "tolearn": return Marked;
+                case "dontlearn": return DontLearn;
+                default: return "";
+            }
+        }
     }
 }
