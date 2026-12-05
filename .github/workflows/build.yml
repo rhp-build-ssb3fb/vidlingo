@@ -180,28 +180,45 @@ jobs:
           Get-ChildItem release | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
       - name: Self-test (headless)
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $packRoot = Join-Path $env:APPDATA 'VidLingoDictionaries\packs\dict'
           New-Item -ItemType Directory -Force -Path $packRoot | Out-Null
           Copy-Item dl/dict.db (Join-Path $packRoot 'dict.db')
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & out/app/VidLingo.exe --selftest out/selftest-player.txt *>&1 | Tee-Object -FilePath out/selftest-console.txt
-          $code = $LASTEXITCODE
+          # A hang is a failure: the process gets ten minutes, then it is killed and reported.
+          $p = Start-Process -FilePath out/app/VidLingo.exe -ArgumentList '--selftest','out/selftest-player.txt' -NoNewWindow -PassThru -RedirectStandardOutput out/selftest-console.txt -RedirectStandardError out/selftest-console.err.txt
+          $finished = $p.WaitForExit(600000)
+          if (-not $finished) { try { $p.Kill() } catch { } }
+          $code = if ($finished) { $p.ExitCode } else { 'TIMEOUT after 10 minutes' }
           $body = @()
           if (Test-Path out/selftest-console.txt) { $body += Get-Content out/selftest-console.txt }
-          if (Test-Path out/selftest-player.txt) { $body += Get-Content out/selftest-player.txt }
+          if (Test-Path out/selftest-console.err.txt) { $body += Get-Content out/selftest-console.err.txt }
+          if (Test-Path out/selftest-player.txt) { $body += Get-Content out/selftest-player.txt } else { $body += "MISSING REPORT: out/selftest-player.txt was never written" }
+          foreach ($ef in @('out/selftest-player.txt.error.txt', (Join-Path $env:TEMP 'vidlingo-startup-error.txt'))) {
+            if (Test-Path $ef) { $body += "STARTUP ERROR FILE: $ef"; $body += Get-Content $ef }
+          }
           $body += "self-test exit code: $code"
           $body | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           $body | ForEach-Object { Write-Host $_ }
           Write-Host "self-test exit code: $code"
+          if (-not $finished) { throw "self-test did not finish in 10 minutes" }
           if ($code -ne 0) { throw "self-test failed with exit code $code" }
       - name: Render the window offscreen
         shell: pwsh
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           New-Item -ItemType Directory -Force -Path out/render | Out-Null
-          & out/app/VidLingo.exe --render out/render
-          Write-Host "render exit code: $LASTEXITCODE"
+          $p = Start-Process -FilePath out/app/VidLingo.exe -ArgumentList '--render','out/render' -NoNewWindow -PassThru -RedirectStandardOutput out/render-console.txt -RedirectStandardError out/render-console.err.txt
+          $finished = $p.WaitForExit(480000)
+          if (-not $finished) { try { $p.Kill() } catch { } }
+          Write-Host "render exit code: $(if ($finished) { $p.ExitCode } else { 'TIMEOUT' })"
+          $log = @()
+          if (Test-Path out/render-console.txt) { $log += Get-Content out/render-console.txt }
+          if (Test-Path out/render-console.err.txt) { $log += Get-Content out/render-console.err.txt }
+          $log | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $log | ForEach-Object { Write-Host $_ }
           Get-ChildItem out/render | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
