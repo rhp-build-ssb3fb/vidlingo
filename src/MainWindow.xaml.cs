@@ -46,6 +46,7 @@ namespace VidLingo
             Loaded += OnLoaded;
             Closing += (s, e) =>
             {
+                SaveResume(false);
                 _set.FontSize = SubEn.FontSize; _set.AutoPause = ChkPause.IsChecked == true; _set.Volume = Vol.Value; _set.Save();
                 try { _mp?.Stop(); _mp?.Dispose(); _sfx?.Dispose(); _lib?.Dispose(); } catch { }
             };
@@ -82,10 +83,6 @@ namespace VidLingo
             BtnFull.Click += (s, a) => ToggleFullscreen();
             BtnSide.Click += (s, a) => ToggleSide();
             BtnCloseSide.Click += (s, a) => ToggleSide();
-            BtnDelayM.Click += (s, a) => { _offset -= 0.5; _curEn = -2; Toast("Subtitle offset " + _offset.ToString("+0.0;-0.0;0.0") + "s", 1500); };
-            BtnDelayP.Click += (s, a) => { _offset += 0.5; _curEn = -2; Toast("Subtitle offset " + _offset.ToString("+0.0;-0.0;0.0") + "s", 1500); };
-            BtnFontM.Click += (s, a) => { SubEn.FontSize = Math.Max(14, SubEn.FontSize - 2); SubAr.FontSize = Math.Round(SubEn.FontSize * 0.8); };
-            BtnFontP.Click += (s, a) => { SubEn.FontSize = Math.Min(72, SubEn.FontSize + 2); SubAr.FontSize = Math.Round(SubEn.FontSize * 0.8); };
             BtnLoadSub.Click += (s, a) => LoadExternalDialog();
             Vol.ValueChanged += (s, a) => { if (_mp != null) _mp.Volume = (int)Vol.Value; };
             Seek.PreviewMouseDown += (s, a) => _seeking = true;
@@ -102,20 +99,16 @@ namespace VidLingo
             {
                 if (a.OriginalSource == Overlay)
                 {
-                    if (PopupHost.Visibility == Visibility.Visible) ClosePopup();
+                    if (a.ClickCount >= 2) { TogglePlay(); ToggleFullscreen(); }
+                    else if (PopupHost.Visibility == Visibility.Visible) ClosePopup();
                     else TogglePlay();
                 }
             };
-            PreviewKeyDown += OnKey;
-            Overlay.PreviewKeyDown += OnKey;
-            Drop += (s, a) =>
-            {
-                if (a.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) OpenVideo(f[0]);
-            };
             InitPanel();
+            InitPlayer();
             _timer.Tick += (s, a) => Tick();
             _timer.Start();
-            if (!string.IsNullOrEmpty(App.StartFile) && File.Exists(App.StartFile)) OpenVideo(App.StartFile);
+            if (!string.IsNullOrEmpty(App.StartFile) && File.Exists(App.StartFile)) OpenFromUser(App.StartFile);
         }
 
         // ------------------------------------------------------------ playback
@@ -126,7 +119,7 @@ namespace VidLingo
                 Filter = "Video files|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.ts;*.wmv|All files|*.*",
                 InitialDirectory = Directory.Exists(_set.LastDir) ? _set.LastDir : null
             };
-            if (dlg.ShowDialog() == true) OpenVideo(dlg.FileName);
+            if (dlg.ShowDialog() == true) OpenFromUser(dlg.FileName);
         }
 
         async void OpenVideo(string path)
@@ -135,7 +128,12 @@ namespace VidLingo
             {
                 if (_mp == null) return;
                 ClosePopup();
+                SaveResume(true);
                 _videoPath = path;
+                AddRecent(path);
+                _abA = _abB = -1; _loopCue = -1; _apDone = -1; ChkLoop.IsChecked = false; _thumbs.Clear();
+                _pendingSeekMs = -1;
+                if (_set.ResumeEnabled && _set.Resume.TryGetValue(path.ToLowerInvariant(), out var rs) && rs > 10) _pendingSeekMs = (long)(rs * 1000);
                 _set.LastDir = Path.GetDirectoryName(path) ?? "";
                 Hint.Visibility = Visibility.Collapsed;
                 Title = Path.GetFileName(path) + " - VidLingo";
@@ -145,6 +143,8 @@ namespace VidLingo
                 _media = new Media(_lib, path, FromType.FromPath);
                 _mp.Play(_media);
                 _mp.Volume = (int)Vol.Value;
+                if (Math.Abs(_speed - 1.0) > 0.001) _mp.SetRate((float)_speed);
+                FillPlaylist();
                 Toast("Reading subtitle tracks...", 0);
                 try { _probe = await FF.Probe(path); }
                 catch (Exception ex)
@@ -191,6 +191,7 @@ namespace VidLingo
                 catch { }
             }
             UpdateSubtitle(now + _offset);
+            TickExtra(now);
         }
 
         void JumpCue(int dir)
@@ -222,13 +223,16 @@ namespace VidLingo
             _fullscreen = !_fullscreen;
             if (_fullscreen)
             {
+                _sideWasVisible = SidePanel.Visibility == Visibility.Visible;
                 WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized;
                 ControlsBar.Visibility = Visibility.Collapsed; SidePanel.Visibility = Visibility.Collapsed; SideCol.Width = new GridLength(0);
             }
             else
             {
+                _fsTimer?.Stop();
                 WindowStyle = WindowStyle.SingleBorderWindow; WindowState = WindowState.Normal;
-                ControlsBar.Visibility = Visibility.Visible; SidePanel.Visibility = Visibility.Visible; SideCol.Width = new GridLength(380);
+                ControlsBar.Visibility = Visibility.Visible;
+                if (_sideWasVisible) { SidePanel.Visibility = Visibility.Visible; SideCol.Width = new GridLength(380); }
             }
         }
 
@@ -236,25 +240,6 @@ namespace VidLingo
         {
             if (SidePanel.Visibility == Visibility.Visible) { SidePanel.Visibility = Visibility.Collapsed; SideCol.Width = new GridLength(0); }
             else { SidePanel.Visibility = Visibility.Visible; SideCol.Width = new GridLength(380); RefreshPanel(); }
-        }
-
-        void OnKey(object sender, KeyEventArgs e)
-        {
-            if (Keyboard.FocusedElement is TextBox) return;
-            switch (e.Key)
-            {
-                case Key.Space: TogglePlay(); e.Handled = true; break;
-                case Key.Left: if (_mp != null) _mp.Time = Math.Max(0, _mp.Time - 5000); _curEn = -2; e.Handled = true; break;
-                case Key.Right: if (_mp != null) _mp.Time += 5000; _curEn = -2; e.Handled = true; break;
-                case Key.A: JumpCue(-1); e.Handled = true; break;
-                case Key.D: JumpCue(1); e.Handled = true; break;
-                case Key.R: ReplayCue(); e.Handled = true; break;
-                case Key.F: ToggleFullscreen(); e.Handled = true; break;
-                case Key.Escape:
-                    if (PopupHost.Visibility == Visibility.Visible) ClosePopup();
-                    else if (_fullscreen) ToggleFullscreen();
-                    e.Handled = true; break;
-            }
         }
 
         // ------------------------------------------------------------ subtitles
@@ -300,10 +285,10 @@ namespace VidLingo
             string ar = idx >= 0 ? ArabicFor(_en[idx]) : "";
             if (idx == _curEn && ar == _curArText) return;
             _curEn = idx; _curArText = ar;
-            if (idx < 0) { SubBox.Visibility = Visibility.Collapsed; return; }
+            if (idx < 0 || !_subsVisible) { SubBox.Visibility = Visibility.Collapsed; return; }
             RenderEnglish(_en[idx].Text);
             SubAr.Text = ar;
-            SubAr.Visibility = ar.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SubAr.Visibility = ar.Length > 0 && _set.ShowAr ? Visibility.Visible : Visibility.Collapsed;
             SubBox.Visibility = Visibility.Visible;
         }
 
