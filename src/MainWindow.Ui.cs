@@ -288,7 +288,17 @@ namespace VidLingo
         }
 
         /// <summary>Opens the word card for the offscreen render harness (CI takes a picture of it).</summary>
-        internal void SelfTestOpenCard(string word) { try { ShowPopup(word); } catch { } }
+        internal void SelfTestOpenCard(string word)
+        {
+            // The card needs a dictionary, and a window that never played a video has not made one
+            // yet; without this the offscreen card shot silently produced nothing.
+            try
+            {
+                if (_dict == null) _dict = new DictDb(AppPaths.DictDb);
+                ShowPopup(word);
+            }
+            catch (Exception ex) { Console.WriteLine("card: " + ex.GetType().Name + ": " + ex.Message); }
+        }
         internal Border SelfTestPopup() { return PopupHost; }
 
         void ClosePopup()
