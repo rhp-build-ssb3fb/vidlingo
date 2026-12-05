@@ -55,7 +55,7 @@ namespace VidLingo
         public static bool Valid(string s) { return !string.IsNullOrEmpty(s) && Array.IndexOf(All, s) >= 0; }
 
         /// <summary>The shared store's closed set is known / tolearn / dontlearn / none.
-        /// Special has no shared value yet, so it is written as no state and stays local.</summary>
+        /// Special is a shared value as of HoverDict v1.8.0 (teal in both apps).</summary>
         public static string ToShared(string s)
         {
             switch (s)
@@ -63,6 +63,7 @@ namespace VidLingo
                 case Known: return SharedVocab.Known;
                 case Marked: return SharedVocab.ToLearn;
                 case DontLearn: return SharedVocab.DontLearn;
+                case Special: return SharedVocab.Special;
                 default: return SharedVocab.None;
             }
         }
@@ -74,6 +75,7 @@ namespace VidLingo
                 case "known": return Known;
                 case "tolearn": return Marked;
                 case "dontlearn": return DontLearn;
+                case "special": return Special;
                 default: return "";
             }
         }
