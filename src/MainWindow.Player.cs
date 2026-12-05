@@ -698,6 +698,39 @@ namespace VidLingo
             cm.IsOpen = true;
         }
 
+        // Measures when each word is really spoken, once per video, and caches it next to the video.
+        async void ComputeWordTiming()
+        {
+            if (string.IsNullOrEmpty(_videoPath) || !File.Exists(_videoPath)) { Toast("Open a video first", 1800); return; }
+            if (!WordTiming.Ready())
+            {
+                Toast("Install the word timing pack first: More > Components", 2600);
+                ShowComponents(false);
+                return;
+            }
+            var cache = WordTiming.CacheFor(_videoPath);
+            if (cache != null && File.Exists(cache))
+            {
+                if (MessageBox.Show("Word timings already exist for this video.\r\n\r\nMeasure them again?", "Exact word timing", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { LoadExactWords(); return; }
+            }
+            try
+            {
+                Toast("Measuring word timing, this takes about as long as the video...", 4000);
+                var prog = new Progress<string>(p => { try { Toast(p, 2200); } catch { } });
+                var n = await WordTiming.Compute(_videoPath, prog, System.Threading.CancellationToken.None);
+                LoadExactWords();
+                Toast(n + " words timed exactly", 2400);
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Exact word timing"); }
+        }
+
+        void LoadExactWords()
+        {
+            try { _exactWords = string.IsNullOrEmpty(_videoPath) ? null : WordTiming.Load(_videoPath); }
+            catch { _exactWords = null; }
+            if (_exactWords != null && _exactWords.Count > 0) Toast(_exactWords.Count + " exact word timings loaded", 1800);
+        }
+
         void ShowMoreMenu()
         {
             var cm = NewMenu(BtnMore);
@@ -726,6 +759,7 @@ namespace VidLingo
             cm.Items.Add(Mi("Resume where I left off", () => { _set.ResumeEnabled = !_set.ResumeEnabled; }, _set.ResumeEnabled));
             cm.Items.Add(Mi("Play next video automatically", () => { _set.AutoNext = !_set.AutoNext; }, _set.AutoNext));
             cm.Items.Add(new Separator());
+            cm.Items.Add(Mi("Exact word timing for this video...", ComputeWordTiming));
             cm.Items.Add(Mi("Components (dictionary, video tools)...", () => ShowComponents(false)));
             cm.Items.Add(Mi("Keyboard shortcuts", ShowShortcuts, null, "F1"));
             cm.IsOpen = true;
