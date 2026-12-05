@@ -226,6 +226,25 @@ namespace VidLingo
                 : "Magic hover is off: click a word to open its card (W turns it on)";
         }
 
+        LearnForm _learn;
+
+        // Learn mode opens as its own window so the video keeps playing behind it.
+        public void OpenLearn(string file = null)
+        {
+            try
+            {
+                if (_learn == null || !_learn.IsLoaded)
+                {
+                    _learn = new LearnForm(_dict);
+                    _learn.Closed += (s, a) => _learn = null;
+                    _learn.Show();
+                }
+                else _learn.Activate();
+                if (!string.IsNullOrEmpty(file)) _learn.LoadFile(file);
+            }
+            catch (Exception ex) { Toast("Could not open Learn mode: " + ex.Message, 5000); }
+        }
+
         void ToggleWand()
         {
             _set.HoverWand = !_set.HoverWand;
