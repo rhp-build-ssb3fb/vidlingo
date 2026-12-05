@@ -18,6 +18,8 @@ namespace VidLingo
     {
         public string Id, Title, Purpose, Asset, Check;
         public int SizeMb;
+        // When set, the asset is taken from this release tag instead of the running version.
+        public string Tag;
     }
 
     public static class Packs
@@ -36,11 +38,11 @@ namespace VidLingo
         // never offers a download that is not there yet.
         public static readonly PackDef Words = new PackDef
         {
-            Id = "words", Title = "Exact word timing (Whisper, English)", Asset = "vidlingo-pack-words.zip", Check = "whisper-cli.exe", SizeMb = 80,
+            Id = "words", Title = "Exact word timing (Whisper, English)", Asset = "vidlingo-pack-words.zip", Check = "whisper-cli.exe", SizeMb = 69, Tag = "v1.3.3",
             Purpose = "Measures when each word is really spoken, so the green highlight follows the voice exactly instead of estimating."
         };
 
-        public static readonly PackDef[] All = { Dict, Ffmpeg };
+        public static readonly PackDef[] All = { Dict, Ffmpeg, Words };
 
         // Packs live outside the install folder, so an app update or reinstall never wipes them,
         // and in the same folder VidLingo Dictionary and HoverDict read.
@@ -218,7 +220,7 @@ namespace VidLingo
         {
             get { var v = typeof(Packs).Assembly.GetName().Version; return v.Major + "." + v.Minor + "." + v.Build; }
         }
-        public static string Url(PackDef p) { return "https://github.com/rhp-build-ssb3fb/vidlingo/releases/download/v" + Version + "/" + p.Asset; }
+        public static string Url(PackDef p) { return "https://github.com/rhp-build-ssb3fb/vidlingo/releases/download/" + (string.IsNullOrEmpty(p.Tag) ? "v" + Version : p.Tag) + "/" + p.Asset; }
 
         public static async Task Download(PackDef p, IProgress<double> progress, CancellationToken ct)
         {
