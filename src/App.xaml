@@ -4,6 +4,7 @@
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <Style x:Key="Flat" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Background" Value="#2A2E3D"/>
             <Setter Property="BorderThickness" Value="0"/>
