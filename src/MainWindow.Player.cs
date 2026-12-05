@@ -60,6 +60,25 @@ namespace VidLingo
             BtnSubMenu.Click += (s, a) => ShowSubMenu();
             BtnMore.Click += (s, a) => ShowMoreMenu();
             ChkLoop.Click += (s, a) => SetLoopLine(ChkLoop.IsChecked == true);
+            ChkKaraoke.Click += (s, a) =>
+            {
+                _set.Karaoke = ChkKaraoke.IsChecked == true;
+                _set.Save();
+                Toast(_set.Karaoke ? "Word highlight on" : "Word highlight off", 1400);
+            };
+            var colour = new ContextMenu();
+            foreach (var pair in new[]
+            {
+                new[] { "#7734C759", "Green" }, new[] { "#77FFD54F", "Yellow" }, new[] { "#773FA9F5", "Blue" },
+                new[] { "#77FF8A65", "Orange" }, new[] { "#77B15CF2", "Purple" }, new[] { "#77FF5252", "Red" }
+            })
+            {
+                var hex = pair[0]; var name = pair[1];
+                var mi = new MenuItem { Header = name };
+                mi.Click += (s, a) => { _set.KaraokeColor = hex; _set.Karaoke = true; ChkKaraoke.IsChecked = true; _set.Save(); Toast("Highlight colour: " + name, 1400); };
+                colour.Items.Add(mi);
+            }
+            ChkKaraoke.ContextMenu = colour;
             ChkAutoPause.Click += (s, a) => { _apDone = -1; Toast(ChkAutoPause.IsChecked == true ? "Pause after each line: on" : "Pause after each line: off", 1500); };
             NavPlay.Click += (s, a) => { _view = "play"; RefreshPanel(); };
             NavTr.Click += (s, a) => { _view = "tr"; RefreshPanel(); };
@@ -535,25 +554,18 @@ namespace VidLingo
             _set.Recent.RemoveAll(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
             _set.Recent.Insert(0, path);
             if (_set.Recent.Count > 12) _set.Recent.RemoveRange(12, _set.Recent.Count - 12);
+            _set.Save();
         }
 
+        // Full history window: open one again, delete a single entry, or clear the whole list.
         void ShowRecentMenu()
         {
-            var cm = new ContextMenu { PlacementTarget = BtnRecent, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
-            var existing = _set.Recent.Where(File.Exists).ToList();
-            if (existing.Count == 0) cm.Items.Add(new MenuItem { Header = "(no recent files)", IsEnabled = false });
-            foreach (var f in existing)
+            try
             {
-                var path = f;
-                var mi = new MenuItem { Header = Path.GetFileName(f), ToolTip = f };
-                mi.Click += (s, a) => OpenFromUser(path);
-                cm.Items.Add(mi);
+                var f = new RecentForm(_set, OpenFromUser) { Owner = this };
+                f.ShowDialog();
             }
-            cm.Items.Add(new Separator());
-            var clr = new MenuItem { Header = "Clear recent files" };
-            clr.Click += (s, a) => { _set.Recent.Clear(); };
-            cm.Items.Add(clr);
-            cm.IsOpen = true;
+            catch (Exception ex) { AppPaths.Log("recent: " + ex.Message); }
         }
 
         void SaveResume(bool force)
