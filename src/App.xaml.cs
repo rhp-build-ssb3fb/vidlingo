@@ -8,6 +8,14 @@ namespace VidLingo
         public static string StartFile;
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Numbers, dates and sorting must not follow the machine's language.
+            // On an Arabic Windows the culture is ar-EG, and culture-sensitive parsing of
+            // file formats (subtitles, JSON, CSV) then behaves differently - or throws.
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = inv;
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = inv;
+            System.Threading.Thread.CurrentThread.CurrentCulture = inv;
+            System.Threading.Thread.CurrentThread.CurrentUICulture = inv;
             if (e.Args.Length > 0) StartFile = e.Args[0];
             DispatcherUnhandledException += (s, ex) =>
             {
