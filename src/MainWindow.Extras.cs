@@ -406,6 +406,32 @@ namespace VidLingo
             catch (Exception ex) { Toast("Could not remove it: " + ex.Message, 3000); }
         }
 
+        // Copies the word card as plain text, ready to paste into a chat or a note.
+        void CopyWordCard(string head, DictResult r, string onlineAr)
+        {
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine(head);
+                if (!string.IsNullOrEmpty(r.Ipa)) sb.AppendLine("/" + r.Ipa.Trim('/') + "/");
+                string ar = r.Found ? r.ArabicSummary(4) : (onlineAr ?? "");
+                if (!string.IsNullOrEmpty(ar)) sb.AppendLine(ar);
+                if (r.Found)
+                {
+                    foreach (var b in r.Blocks.Take(3))
+                    {
+                        foreach (var g in b.Glosses.Take(2))
+                            sb.AppendLine("- " + (string.IsNullOrEmpty(b.Pos) ? "" : "(" + b.Pos + ") ") + g);
+                    }
+                }
+                var text = sb.ToString().TrimEnd();
+                if (text.Length == 0) { Toast("Nothing to copy yet", 1500); return; }
+                Clipboard.SetText(text);
+                Toast("Copied: " + head, 1600);
+            }
+            catch (Exception ex) { Toast("Could not copy: " + ex.Message, 3000); }
+        }
+
         void ShowChapters()
         {
             var cm = NewMenu(BtnMore);
