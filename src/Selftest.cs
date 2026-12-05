@@ -262,37 +262,44 @@ namespace VidLingo
             Directory.CreateDirectory(outDir);
             int failures = 0;
             foreach (var width in new[] { 980.0, 600.0 })
-            {
-                try
-                {
-                    var w = new MainWindow();
-                    w.Width = width;
-                    w.Height = 780;
-                    w.WindowStartupLocation = WindowStartupLocation.Manual;
-                    w.Left = -10000; w.Top = -10000;
-                    w.ShowInTaskbar = false;
-                    w.Show();
-                    w.UpdateLayout();
-                    var root = (FrameworkElement)w.Content;
-                    root.Measure(new Size(width, 780));
-                    root.Arrange(new Rect(0, 0, width, 780));
-                    root.UpdateLayout();
-                    var bmp = new RenderTargetBitmap((int)width, 780, 96, 96, PixelFormats.Pbgra32);
-                    bmp.Render(root);
-                    var enc = new PngBitmapEncoder();
-                    enc.Frames.Add(BitmapFrame.Create(bmp));
-                    string f = Path.Combine(outDir, "player-" + (int)width + ".png");
-                    using (var fs = File.Create(f)) enc.Save(fs);
-                    Console.WriteLine("rendered " + f);
-                    w.Close();
-                }
-                catch (Exception ex)
-                {
-                    failures++;
-                    Console.WriteLine("render failed at " + width + ": " + ex.GetType().Name + ": " + ex.Message);
-                }
-            }
+                failures += Shot(outDir, width, null);
+            failures += Shot(outDir, 980.0, "water");
             return failures == 0 ? 0 : 1;
+        }
+
+        static int Shot(string outDir, double width, string cardWord)
+        {
+            try
+            {
+                var w = new MainWindow();
+                w.Width = width;
+                w.Height = 780;
+                w.WindowStartupLocation = WindowStartupLocation.Manual;
+                w.Left = -10000; w.Top = -10000;
+                w.ShowInTaskbar = false;
+                w.Show();
+                w.UpdateLayout();
+                if (cardWord != null) { w.SelfTestOpenCard(cardWord); w.UpdateLayout(); }
+                var root = (FrameworkElement)w.Content;
+                root.Measure(new Size(width, 780));
+                root.Arrange(new Rect(0, 0, width, 780));
+                root.UpdateLayout();
+                var bmp = new RenderTargetBitmap((int)width, 780, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                string name = cardWord == null ? "player-" + (int)width + ".png" : "player-card-" + (int)width + ".png";
+                string f = Path.Combine(outDir, name);
+                using (var fs = File.Create(f)) enc.Save(fs);
+                Console.WriteLine("rendered " + f + " (" + new FileInfo(f).Length + " bytes)");
+                w.Close();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("render failed at " + width + (cardWord == null ? "" : " with card") + ": " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
         }
     }
 }
