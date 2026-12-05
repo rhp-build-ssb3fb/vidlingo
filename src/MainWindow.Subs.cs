@@ -76,7 +76,7 @@ namespace VidLingo
                 string name = Path.GetFileName(f).ToLowerInvariant();
                 string hint = name.Contains(".ar.") || name.Contains(".ara.") || name.Contains("arabic") ? "ar" : (name.Contains(".en.") || name.Contains(".eng.") || name.Contains("english") ? "en" : "");
                 List<Cue> cues;
-                if (ext == ".srt") cues = Srt.ParseFile(f, hint);
+                if (ext == ".srt" || ext == ".vtt") cues = Srt.ParseFile(f, hint);
                 else
                 {
                     var tmp = Path.Combine(AppPaths.CacheDir, Util.ShortHash(f) + ".srt");
@@ -93,10 +93,15 @@ namespace VidLingo
 
         async void LoadExternalDialog()
         {
-            var dlg = new OpenFileDialog { Filter = "Subtitles|*.srt;*.ass;*.ssa;*.vtt|All files|*.*" };
+            var dlg = new OpenFileDialog { Filter = "Subtitles|*.srt;*.ass;*.ssa;*.vtt;*.sub|All files|*.*" };
             if (dlg.ShowDialog() != true) return;
-            var c = await LoadExternal(dlg.FileName);
-            if (c == null) { Toast("Could not read that subtitle file.", 4000); return; }
+            await AddSubtitleFile(dlg.FileName);
+        }
+
+        async Task AddSubtitleFile(string path)
+        {
+            var c = await LoadExternal(path);
+            if (c == null) { Toast("Could not read the subtitle file " + Path.GetFileName(path), 4000); return; }
             bool isEn = c.Lang != "ar";
             var list = isEn ? _enChoices : _arChoices;
             int pos = Math.Max(1, list.Count - (isEn ? 0 : 1));
