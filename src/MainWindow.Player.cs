@@ -351,6 +351,15 @@ namespace VidLingo
         void SetSpeed(double sp, bool updateBox)
         {
             _speed = sp;
+            try
+            {
+                if (!string.IsNullOrEmpty(_videoPath))
+                {
+                    if (_set.SpeedPerVideo == null) _set.SpeedPerVideo = new Dictionary<string, double>();
+                    _set.SpeedPerVideo[_videoPath.ToLowerInvariant()] = sp;
+                }
+            }
+            catch { }
             if (_mp != null) _mp.SetRate((float)sp);
             int i = Array.FindIndex(Speeds, x => Math.Abs(x - sp) < 0.001);
             if (i >= 0 && SpeedBox.SelectedIndex != i) SpeedBox.SelectedIndex = i;
@@ -737,6 +746,8 @@ namespace VidLingo
             cm.Items.Add(Mi("Open video...", () => OpenDialog(), null, "Ctrl+O"));
             cm.Items.Add(Mi("Go to time...", GoToTimeDialog, null, "Ctrl+G"));
             cm.Items.Add(Mi("Screenshot", Screenshot, null, "S"));
+            cm.Items.Add(Mi("Copy current frame to clipboard", CopyFrameToClipboard));
+            cm.Items.Add(Mi("Chapters", ShowChapters));
             cm.Items.Add(Mi("Copy subtitle text", CopyLine, null, "Ctrl+C"));
             cm.Items.Add(Mi("Always on top", ToggleTopmost, Topmost, "T"));
             cm.Items.Add(new Separator());
@@ -760,6 +771,12 @@ namespace VidLingo
             cm.Items.Add(Mi("Play next video automatically", () => { _set.AutoNext = !_set.AutoNext; }, _set.AutoNext));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Exact word timing for this video...", ComputeWordTiming));
+            cm.Items.Add(Mi("Session today...", ShowSessionStats));
+            cm.Items.Add(new Separator());
+            cm.Items.Add(Mi("Open the video's folder", OpenVideoFolder));
+            cm.Items.Add(Mi("Open log file", OpenLogFile));
+            cm.Items.Add(Mi("Copy diagnostics", CopyDiagnostics));
+            cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Components (dictionary, video tools)...", () => ShowComponents(false)));
             cm.Items.Add(Mi("Keyboard shortcuts", ShowShortcuts, null, "F1"));
             cm.IsOpen = true;
