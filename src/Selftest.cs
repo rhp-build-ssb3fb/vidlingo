@@ -21,11 +21,23 @@ namespace VidLingo
         static int _fail;
         static string _dir;
 
+        static string _report;
+
+        // Each line is written the moment it is known, so a run that hangs or is killed still
+        // shows which check it reached instead of an empty file.
+        static void Flush(string line)
+        {
+            Lines.Add(line);
+            try { Console.WriteLine(line); } catch { }
+            try { if (!string.IsNullOrEmpty(_report)) File.AppendAllText(_report, line + Environment.NewLine, Encoding.UTF8); } catch { }
+        }
+
         static void Check(string name, Action body)
         {
-            try { body(); Lines.Add("PASS  " + name); }
-            catch (SkipException ex) { Lines.Add("SKIP  " + name + " :: " + ex.Message); }
-            catch (Exception ex) { _fail++; Lines.Add("FAIL  " + name + " :: " + ex.GetType().Name + ": " + ex.Message); }
+            Flush("START " + name);
+            try { body(); Flush("PASS  " + name); }
+            catch (SkipException ex) { Flush("SKIP  " + name + " :: " + ex.Message); }
+            catch (Exception ex) { _fail++; Flush("FAIL  " + name + " :: " + ex.GetType().Name + ": " + ex.Message); }
         }
 
         class SkipException : Exception { public SkipException(string m) : base(m) { } }
@@ -47,6 +59,7 @@ namespace VidLingo
 
         static int RunCore(string reportPath)
         {
+            _report = reportPath;
             try { File.WriteAllText(reportPath, "self-test started " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture) + Environment.NewLine); } catch { }
             _dir = Path.Combine(Path.GetTempPath(), "vidlingo-selftest-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_dir);
