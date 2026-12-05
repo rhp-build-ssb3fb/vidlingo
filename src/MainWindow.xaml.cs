@@ -88,6 +88,8 @@ namespace VidLingo
             SubEn.FontSize = _set.FontSize; SubAr.FontSize = Math.Round(_set.FontSize * 0.8);
             ChkPause.IsChecked = _set.AutoPause;
             ChkKaraoke.IsChecked = _set.Karaoke;
+            RefreshWand();
+            BtnWand.Click += (s, a) => ToggleWand();
             Vol.Value = _set.Volume;
             if (_mp != null) _mp.Volume = (int)_set.Volume;
 
