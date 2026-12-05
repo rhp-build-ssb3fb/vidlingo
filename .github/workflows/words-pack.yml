@@ -2,6 +2,9 @@ name: words pack
 
 # Builds the optional exact-word-timing pack (Whisper tiny.en) once and attaches it to a release.
 # It is not part of the normal build, so app releases stay fast and small.
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
     inputs:
