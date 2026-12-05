@@ -450,6 +450,7 @@ namespace VidLingo
                     Source = Path.GetFileName(_videoPath), VideoTime = (_mp?.Time ?? 0) / 1000.0
                 };
                 _vocab.Add(v);
+                SessionCountWord();
             }
             _curEn = -2;
             RefreshPanel();
@@ -535,6 +536,7 @@ namespace VidLingo
                 Source = Path.GetFileName(_videoPath), VideoTime = (_mp?.Time ?? 0) / 1000.0
             };
             _vocab.Add(v);
+            SessionCountWord();
             SetWordState(head, WordState.Marked);
             Toast("Added to review later: " + head, 2000);
         }
