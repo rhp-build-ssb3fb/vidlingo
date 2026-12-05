@@ -47,6 +47,15 @@ namespace VidLingo
         public double FontSize { get; set; } = 30;
         public double Volume { get; set; } = 80;
         public string LastDir { get; set; } = "";
+        public List<string> Recent { get; set; } = new List<string>();
+        public Dictionary<string, double> Resume { get; set; } = new Dictionary<string, double>();
+        public bool ResumeEnabled { get; set; } = true;
+        public bool AutoNext { get; set; } = true;
+        public string SubFont { get; set; } = "Segoe UI";
+        public bool SubBold { get; set; } = false;
+        public int SubBg { get; set; } = 176;
+        public double SubBottom { get; set; } = 26;
+        public bool ShowAr { get; set; } = true;
 
         public static Settings Load()
         {
