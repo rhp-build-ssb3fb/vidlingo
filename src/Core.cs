@@ -36,7 +36,17 @@ namespace VidLingo
 
         public static void Log(string msg)
         {
-            try { File.AppendAllText(LogFile, DateTime.Now.ToString("s") + "  " + msg + Environment.NewLine); } catch { }
+            try
+            {
+                var f = new FileInfo(LogFile);
+                if (f.Exists && f.Length > 1024 * 1024)
+                {
+                    var old = LogFile + ".old";
+                    try { if (File.Exists(old)) File.Delete(old); File.Move(LogFile, old); } catch { }
+                }
+                File.AppendAllText(LogFile, DateTime.Now.ToString("s") + "  " + msg + Environment.NewLine);
+            }
+            catch { }
         }
     }
 
@@ -61,19 +71,64 @@ namespace VidLingo
         public string KaraokeColor { get; set; } = "#7734C759";
         public string PacksDir { get; set; } = "";
 
+        // window geometry, remembered like the dictionary app does
+        public int WinX { get; set; } = int.MinValue;
+        public int WinY { get; set; } = int.MinValue;
+        public int WinW { get; set; } = 0;
+        public int WinH { get; set; } = 0;
+        public bool WinMax { get; set; } = false;
+        public bool SideOpen { get; set; } = true;
+        public bool ControlsHidden { get; set; } = false;
+
+        // playback speed per video, so a hard video keeps its slow speed next time
+        public Dictionary<string, double> SpeedPerVideo { get; set; } = new Dictionary<string, double>();
+
+        // session counters, reset each day
+        public string SessionDay { get; set; } = "";
+        public double SessionSeconds { get; set; } = 0;
+        public int SessionWords { get; set; } = 0;
+        public int SessionReplays { get; set; } = 0;
+        public int SessionVideos { get; set; } = 0;
+
+        public string UpdateCheckedDay { get; set; } = "";
+
         public static Settings Load()
+        {
+            var p = AppPaths.SettingsFile;
+            var s = TryLoad(p);
+            if (s == null) s = TryLoad(p + ".bak");
+            if (s == null && File.Exists(p))
+            {
+                // never start with a crash because of a half-written file: keep it and begin fresh
+                try { File.Copy(p, p + ".broken", true); } catch { }
+                AppPaths.Log("settings.json could not be read; started with defaults");
+            }
+            return s ?? new Settings();
+        }
+        static Settings TryLoad(string path)
         {
             try
             {
-                if (File.Exists(AppPaths.SettingsFile))
-                    return JsonSerializer.Deserialize<Settings>(File.ReadAllText(AppPaths.SettingsFile)) ?? new Settings();
+                if (!File.Exists(path)) return null;
+                var text = File.ReadAllText(path);
+                if (string.IsNullOrWhiteSpace(text)) return null;
+                return JsonSerializer.Deserialize<Settings>(text);
             }
-            catch { }
-            return new Settings();
+            catch { return null; }
         }
+        /// <summary>Writes to a temp file first, keeps the previous file as .bak, then swaps it in.</summary>
         public void Save()
         {
-            try { File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(this)); } catch { }
+            var p = AppPaths.SettingsFile;
+            var tmp = p + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this));
+                if (File.Exists(p)) { try { File.Copy(p, p + ".bak", true); } catch { } }
+                try { File.Replace(tmp, p, null); }
+                catch { File.Copy(tmp, p, true); try { File.Delete(tmp); } catch { } }
+            }
+            catch (Exception ex) { AppPaths.Log("save settings: " + ex.Message); try { File.Delete(tmp); } catch { } }
         }
     }
 
