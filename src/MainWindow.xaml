@@ -81,6 +81,7 @@
                     <Button x:Name="BtnSubMenu" Style="{StaticResource Flat}" Content="Subtitles &#x25BE;"/>
                     <Button x:Name="BtnMore" Style="{StaticResource Flat}" Content="More &#x25BE;"/>
                     <CheckBox x:Name="ChkPause" Content="Pause on word click" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0" IsChecked="True"/>
+                    <CheckBox x:Name="ChkKaraoke" Content="Highlight spoken word" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0" IsChecked="True" ToolTip="Light the word being spoken in the subtitle line. Right-click it to change the colour"/>
                     <CheckBox x:Name="ChkLoop" Content="Loop line (C)" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
                     <CheckBox x:Name="ChkAutoPause" Content="Pause after each line (B)" Foreground="White" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
                     <Button x:Name="BtnFull" Style="{StaticResource Flat}" Content="Fullscreen (F)" Margin="10,0,2,0"/>
