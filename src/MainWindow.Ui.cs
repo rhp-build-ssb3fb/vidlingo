@@ -28,13 +28,62 @@ namespace VidLingo
         // ------------------------------------------------------------ subtitle words
         string _curEnRaw = "";
 
+        // Karaoke highlighting: the words of the current subtitle line are timed by their length,
+        // so the spoken word can be lit with no extra data and nothing downloaded.
+        class WordSpan { public Run Run; public double A, B; }
+        readonly List<WordSpan> _wordSpans = new List<WordSpan>();
+        WordSpan _lit;
+        double _cueStart, _cueEnd;
+
+        void SetCueWindow(double start, double end) { _cueStart = start; _cueEnd = end; }
+
+        // ------------------------------------------------------------ popup zoom
+        double _popZoom = 1.0;
+
+        void ZoomPop(double d)
+        {
+            _popZoom = Math.Max(0.7, Math.Min(1.8, Math.Round(_popZoom + d, 2)));
+            try { PopupHost.LayoutTransform = new ScaleTransform(_popZoom, _popZoom); } catch { }
+            Toast("Dictionary text size " + (int)Math.Round(_popZoom * 100) + "%", 900);
+        }
+
+        void Karaoke(double t)
+        {
+            if (!_set.Karaoke) { Light(null); return; }
+            if (_wordSpans.Count == 0 || _cueEnd <= _cueStart || t < _cueStart || t > _cueEnd) { Light(null); return; }
+            double f = (t - _cueStart) / (_cueEnd - _cueStart);
+            WordSpan hit = null;
+            foreach (var w in _wordSpans) { if (f >= w.A && f < w.B) { hit = w; break; } }
+            if (hit == null) hit = _wordSpans[_wordSpans.Count - 1];
+            Light(hit);
+        }
+
+        void Light(WordSpan w)
+        {
+            if (ReferenceEquals(_lit, w)) return;
+            if (_lit != null) _lit.Run.Background = null;
+            _lit = w;
+            if (_lit != null) _lit.Run.Background = B(string.IsNullOrEmpty(_set.KaraokeColor) ? "#7734C759" : _set.KaraokeColor);
+        }
+
         void RenderEnglish(string text)
         {
             _curEnRaw = text ?? "";
             SubEn.Inlines.Clear();
-            foreach (Match m in TokenRx.Matches(_curEnRaw))
+            _wordSpans.Clear();
+            _lit = null;
+            var toks = new List<string>();
+            foreach (Match m in TokenRx.Matches(_curEnRaw)) toks.Add(m.Value);
+            double total = 0;
+            foreach (var tk in toks)
             {
-                var tok = m.Value;
+                var cm0 = CoreRx.Match(tk);
+                if (cm0.Success && tk.Length > 0 && !char.IsWhiteSpace(tk[0])) total += cm0.Groups[2].Value.Length + 1;
+            }
+            if (total <= 0) total = 1;
+            double cum = 0;
+            foreach (var tok in toks)
+            {
                 var cm = CoreRx.Match(tok);
                 if (!cm.Success || char.IsWhiteSpace(tok[0]))
                 {
@@ -51,8 +100,11 @@ namespace VidLingo
                 else if (saved) run.Foreground = B("#FFD54F");
                 if (saved) run.TextDecorations = TextDecorations.Underline;
                 if (WordState.Valid(state)) run.ToolTip = WordState.Label(state) + " · " + WordState.ArLabel(state) + "\nRight-click to change";
+                double wlen = word.Length + 1;
+                double a0 = cum / total; cum += wlen; double b0 = cum / total;
+                _wordSpans.Add(new WordSpan { Run = run, A = a0, B = b0 });
                 run.MouseEnter += (s, a) => run.Background = B("#66FFFFFF");
-                run.MouseLeave += (s, a) => run.Background = null;
+                run.MouseLeave += (s, a) => { run.Background = null; _lit = null; };
                 string w2 = word;
                 run.MouseLeftButtonUp += (s, a) => { OnWordClick(w2); a.Handled = true; };
                 run.ContextMenu = WordMenu(word);
@@ -130,7 +182,7 @@ namespace VidLingo
         {
             PopupHost.Visibility = Visibility.Collapsed;
             PopupHost.Child = null;
-            if (_pausedByPopup && _mp != null) { _pausedByPopup = false; if (!_mp.IsPlaying) _mp.Pause(); }
+            if (_pausedByPopup && _mp != null) { _pausedByPopup = false; if (!_mp.IsPlaying) _mp.Play(); }
         }
 
         // ------------------------------------------------------------ pronunciation
@@ -228,6 +280,8 @@ namespace VidLingo
                 ToggleSave(r, surface, head, onlineAr);
                 BuildPopup(r, surface, onlineAr);
             }, saved ? "Remove from vocabulary" : "Save to vocabulary");
+            icons.Children.Add(IconBtn("A\u2212", "#B9BCD6", () => ZoomPop(-0.1), "Smaller text in this card (Ctrl + mouse wheel)"));
+            icons.Children.Add(IconBtn("A+", "#B9BCD6", () => ZoomPop(0.1), "Bigger text in this card (Ctrl + mouse wheel)"));
             icons.Children.Add(star);
             icons.Children.Add(IconBtn("\u2715", "#B9BCD6", ClosePopup, "Close (Esc)"));
             Grid.SetColumn(icons, 1);
@@ -379,6 +433,12 @@ namespace VidLingo
             var deb = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             deb.Tick += (s, a) => { deb.Stop(); FillDict(); };
             DictSearch.TextChanged += (s, a) => { deb.Stop(); deb.Start(); };
+            PopupHost.PreviewMouseWheel += (s, a) =>
+            {
+                if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+                ZoomPop(a.Delta > 0 ? 0.1 : -0.1);
+                a.Handled = true;
+            };
             BtnCollapse.Click += (s, a) =>
             {
                 bool hide = CtrlRow1.Visibility == Visibility.Visible;
