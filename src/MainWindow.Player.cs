@@ -194,6 +194,7 @@ namespace VidLingo
                 case Key.OemComma: FrameStep(-1); return true;
                 case Key.S: Screenshot(); return true;
                 case Key.T: ToggleTopmost(); return true;
+                case Key.W: ToggleWand(); return true;
                 case Key.V: _subsVisible = !_subsVisible; _curEn = -2; Toast(_subsVisible ? "Subtitles shown" : "Subtitles hidden", 1200); return true;
                 case Key.H: _set.ShowAr = !_set.ShowAr; _curEn = -2; Toast(_set.ShowAr ? "Arabic line shown" : "Arabic line hidden", 1200); return true;
                 case Key.J: CycleBox(EnBox, "English subtitles"); return true;
