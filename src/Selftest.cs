@@ -311,6 +311,7 @@ namespace VidLingo
                 failures += Shot(outDir, width, null);
             failures += Shot(outDir, 980.0, "water");
             failures += ShotLearn(outDir);
+            failures += ShotLearnVideo(outDir);
             return failures == 0 ? 0 : 1;
         }
 
@@ -367,6 +368,60 @@ Water the garden slowly so the soil can drink.
             catch (Exception ex)
             {
                 Console.WriteLine("FAIL learn render: " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
+        }
+
+        /// <summary>
+        /// The Learn screen with a real video file: the app reads the text out of the file itself,
+        /// translates it, ranks the key words, and plays the video with the current line selected.
+        /// </summary>
+        static int ShotLearnVideo(string outDir)
+        {
+            string video = Path.Combine(outDir, "lesson-sample.mp4");
+            if (!File.Exists(video))
+            {
+                Console.WriteLine("SKIP learn video: no sample video at " + video);
+                return 0;
+            }
+            try
+            {
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                f.Width = 1280; f.Height = 820;
+                f.WindowStartupLocation = WindowStartupLocation.Manual;
+                f.Left = -10000; f.Top = -10000;
+                f.ShowInTaskbar = false;
+                f.Show();
+                f.LoadVideo(video);
+                if (f.Blocks.Count == 0)
+                {
+                    Console.WriteLine("FAIL learn video: no lines came out of " + Path.GetFileName(video));
+                    f.Close();
+                    return 1;
+                }
+                int translated = f.TranslateAllSync();
+                f.Select(1);
+                f.PlayFor(1.6);
+                f.UpdateLayout();
+                var root = (FrameworkElement)f.Content;
+                root.Measure(new Size(1280, 820));
+                root.Arrange(new Rect(0, 0, 1280, 820));
+                root.UpdateLayout();
+                var bmp = new RenderTargetBitmap(1280, 820, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                string path = Path.Combine(outDir, "learn-video-1280.png");
+                using (var fs = File.Create(path)) enc.Save(fs);
+                var kw = f.RankKeyWords();
+                Console.WriteLine("PASS learn video: " + Path.GetFileName(video) + ", " + f.Blocks.Count + " lines, "
+                    + translated + " translated, key words " + kw.Count + ", rendered " + path);
+                f.Close();
+                return translated > 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("FAIL learn video: " + ex.GetType().Name + ": " + ex.Message);
                 return 1;
             }
         }
