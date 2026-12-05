@@ -34,14 +34,176 @@ namespace VidLingo
         };
         public static readonly PackDef[] All = { Dict, Ffmpeg };
 
-        public static string Root { get { var d = Path.Combine(AppPaths.DataDir, "packs"); Directory.CreateDirectory(d); return d; } }
+        // Packs live outside the install folder, so an app update or reinstall never wipes them,
+        // and in the same folder VidLingo Dictionary and HoverDict read.
+        public static string SharedRoot
+        {
+            get
+            {
+                var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionaries", "packs");
+                try { Directory.CreateDirectory(d); } catch { }
+                return d;
+            }
+        }
+
+        /// <summary>Set from the settings at startup; empty means the shared root.</summary>
+        public static string CustomRoot = "";
+
+        public static string Root
+        {
+            get
+            {
+                var d = string.IsNullOrWhiteSpace(CustomRoot) ? SharedRoot : CustomRoot;
+                try { Directory.CreateDirectory(d); } catch { }
+                return d;
+            }
+        }
+
+        static string LegacyRoot { get { return Path.Combine(AppPaths.DataDir, "packs"); } }
+
         public static string Dir(PackDef p) { return Path.Combine(Root, p.Id); }
-        public static string PackFile(string id, string file) { return Path.Combine(AppPaths.DataDir, "packs", id, file); }
+        public static string PackFile(string id, string file) { return Path.Combine(Root, id, file); }
+
+        /// <summary>Moves packs downloaded by an older version into the shared folder, once.</summary>
+        public static void MigrateLegacy()
+        {
+            try
+            {
+                var old = LegacyRoot;
+                if (!Directory.Exists(old)) return;
+                foreach (var p in All)
+                {
+                    var from = Path.Combine(old, p.Id);
+                    var to = Path.Combine(Root, p.Id);
+                    if (!Directory.Exists(from) || File.Exists(Path.Combine(to, p.Check))) continue;
+                    try { Directory.CreateDirectory(to); } catch { }
+                    foreach (var f in Directory.GetFiles(from))
+                    {
+                        try { File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); } catch { }
+                    }
+                    foreach (var d in Directory.GetDirectories(from))
+                    {
+                        var sub = Path.Combine(to, Path.GetFileName(d));
+                        try { Directory.CreateDirectory(sub); } catch { }
+                        foreach (var f in Directory.GetFiles(d)) { try { File.Copy(f, Path.Combine(sub, Path.GetFileName(f)), true); } catch { } }
+                    }
+                    try { Directory.Delete(from, true); } catch { }
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("pack migrate: " + ex.Message); }
+        }
+
         public static bool Installed(PackDef p)
         {
             if (File.Exists(Path.Combine(Dir(p), p.Check))) return true;
+            // an older download that has not been moved yet
+            if (File.Exists(Path.Combine(LegacyRoot, p.Id, p.Check))) return true;
             // portable / offline bundles next to the exe
             return p.Id == "dict" ? File.Exists(Path.Combine(AppPaths.BaseDir, "data", "dict.db")) : File.Exists(Path.Combine(AppPaths.BaseDir, "ffmpeg", "ffmpeg.exe"));
+        }
+
+        /// <summary>One-off deep search of every drive for pack files (zips, dict.db, ffmpeg.exe).</summary>
+        public static List<string> DeepScan(IProgress<string> prog, CancellationToken ct)
+        {
+            var hits = new List<string>();
+            var skip = new[] { "windows", "$recycle.bin", "winsxs", "package cache", "node_modules", ".git", "installer", "temp", "tmp" };
+            try
+            {
+                foreach (var d in DriveInfo.GetDrives())
+                {
+                    if (ct.IsCancellationRequested) break;
+                    if (!d.IsReady) continue;
+                    if (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) continue;
+                    try { Walk(d.RootDirectory.FullName, 0, 5, skip, hits, prog, ct); } catch { }
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("deep scan: " + ex.Message); }
+            return hits;
+        }
+
+        static void Walk(string dir, int depth, int max, string[] skip, List<string> hits, IProgress<string> prog, CancellationToken ct)
+        {
+            if (depth > max || ct.IsCancellationRequested) return;
+            try { prog?.Report(dir); } catch { }
+            string[] files = null, subs = null;
+            try { files = Directory.GetFiles(dir); } catch { }
+            try { subs = Directory.GetDirectories(dir); } catch { }
+            if (files != null)
+            {
+                foreach (var f in files)
+                {
+                    var n = Path.GetFileName(f).ToLowerInvariant();
+                    if (n.EndsWith(".zip") && n.Contains("vidlingo") && n.Contains("pack")) hits.Add(f);
+                    else if (n == "dict.db") hits.Add(f);
+                    else if (n == "ffmpeg.exe") hits.Add(f);
+                }
+            }
+            if (subs == null) return;
+            foreach (var s in subs)
+            {
+                var name = Path.GetFileName(s).ToLowerInvariant();
+                if (Array.IndexOf(skip, name) >= 0) continue;
+                Walk(s, depth + 1, max, skip, hits, prog, ct);
+            }
+        }
+
+        /// <summary>Adds a file found on the PC to the packs folder, so it is used from then on.</summary>
+        public static string Register(string path)
+        {
+            try
+            {
+                var name = Path.GetFileName(path).ToLowerInvariant();
+                if (name.EndsWith(".zip"))
+                {
+                    PackDef hit = null;
+                    foreach (var p in All) if (name.Contains(p.Id)) { hit = p; break; }
+                    if (hit == null) return null;
+                    InstallZip(hit, path);
+                    return hit.Title;
+                }
+                if (name == "dict.db")
+                {
+                    Directory.CreateDirectory(Dir(Dict));
+                    File.Copy(path, Path.Combine(Dir(Dict), "dict.db"), true);
+                    return Dict.Title;
+                }
+                if (name == "ffmpeg.exe")
+                {
+                    var src = Path.GetDirectoryName(path);
+                    Directory.CreateDirectory(Dir(Ffmpeg));
+                    foreach (var f in Directory.GetFiles(src)) File.Copy(f, Path.Combine(Dir(Ffmpeg), Path.GetFileName(f)), true);
+                    return Ffmpeg.Title;
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("pack register: " + ex.Message); }
+            return null;
+        }
+
+        /// <summary>Pack zips sitting in Downloads or on the Desktop that are not installed yet.</summary>
+        public static List<string> FoundInDownloads()
+        {
+            var found = new List<string>();
+            try
+            {
+                var folders = new List<string>();
+                try { folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")); } catch { }
+                try { folders.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); } catch { }
+                foreach (var dir in folders)
+                {
+                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                    foreach (var f in Directory.GetFiles(dir, "*.zip"))
+                    {
+                        var name = Path.GetFileName(f).ToLowerInvariant();
+                        if (!name.Contains("vidlingo")) continue;
+                        PackDef hit = null;
+                        foreach (var p in All) if (name.Contains(p.Id)) { hit = p; break; }
+                        if (hit == null || Installed(hit)) continue;
+                        found.Add(f);
+                    }
+                }
+            }
+            catch (Exception ex) { AppPaths.Log("pack scan: " + ex.Message); }
+            return found;
         }
 
         public static string Version
@@ -116,8 +278,12 @@ namespace VidLingo
             panel.Children.Add(bar); panel.Children.Add(status);
             var bDownload = new Button { Content = "Download missing components", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
             var bFile = new Button { Content = "Install from a zip file...", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
+            var bWhere = new Button { Content = "Packs folder...", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
             var bClose = new Button { Content = firstRun ? "Later" : "Close", Padding = new Thickness(12, 5, 12, 5) };
-            var btns = new WrapPanel(); btns.Children.Add(bDownload); btns.Children.Add(bFile); btns.Children.Add(bClose);
+            var bScan = new Button { Content = "Search the whole PC...", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), ToolTip = "One-off deep search of every drive for pack files, so packs you already downloaded elsewhere are picked up" };
+            var btns = new WrapPanel(); btns.Children.Add(bDownload); btns.Children.Add(bFile); btns.Children.Add(bWhere); btns.Children.Add(bScan); btns.Children.Add(bClose);
+            var where = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 6, 0, 0), Text = "Packs are kept in " + Packs.Root + " (outside the program folder, so updates never delete them)." };
+            panel.Children.Add(where);
             panel.Children.Add(btns);
             var w = new Window { Title = "VidLingo components", Content = panel, Width = 560, SizeToContent = SizeToContent.Height, Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false };
             CancellationTokenSource cts = null;
@@ -170,6 +336,62 @@ namespace VidLingo
                 }
                 catch (Exception ex) { status.Foreground = System.Windows.Media.Brushes.Firebrick; status.Text = "Could not install that file: " + ex.Message; }
             };
+            bWhere.Click += (s, a) =>
+            {
+                var dlg = new OpenFileDialog { Title = "Pick a folder to keep packs in", CheckFileExists = false, FileName = "Pick this folder" };
+                if (dlg.ShowDialog() != true) return;
+                var dir = System.IO.Path.GetDirectoryName(dlg.FileName);
+                if (string.IsNullOrEmpty(dir)) return;
+                var set = Settings.Load();
+                set.PacksDir = string.Equals(dir, Packs.SharedRoot, StringComparison.OrdinalIgnoreCase) ? "" : dir;
+                set.Save();
+                Packs.CustomRoot = set.PacksDir;
+                where.Text = "Packs are kept in " + Packs.Root + ".";
+                status.Text = "Packs folder changed. Download or install packs again if the new folder is empty.";
+                refresh();
+            };
+
+            // Zips he downloaded by hand: offer to install them straight away.
+            try
+            {
+                var found = Packs.FoundInDownloads();
+                if (found.Count > 0 && !busy)
+                {
+                    var names = string.Join("\n", found.Select(Path.GetFileName));
+                    if (MessageBox.Show(owner, "These pack files are in your Downloads folder:\n\n" + names + "\n\nInstall them now?", "VidLingo components", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                    {
+                        foreach (var f in found)
+                        {
+                            var name = System.IO.Path.GetFileName(f).ToLowerInvariant();
+                            PackDef hit = null;
+                            foreach (var p in Packs.All) if (name.Contains(p.Id)) { hit = p; break; }
+                            if (hit == null) continue;
+                            try { Packs.InstallZip(hit, f); changed = true; } catch { }
+                        }
+                        refresh();
+                    }
+                }
+            }
+            catch { }
+
+            bScan.Click += async (s, a) =>
+            {
+                if (busy) return;
+                busy = true; bScan.IsEnabled = false; refresh();
+                status.Text = "Searching this PC for packs...";
+                cts = new CancellationTokenSource();
+                var found = await Task.Run(() => Packs.DeepScan(new Progress<string>(p => { try { status.Text = "Looking in " + p; } catch { } }), cts.Token));
+                var added = new List<string>();
+                foreach (var f in found)
+                {
+                    var r = Packs.Register(f);
+                    if (r != null) added.Add(r + "  <-  " + f);
+                }
+                if (added.Count > 0) changed = true;
+                status.Text = added.Count == 0 ? "The search finished. No pack files were found on this PC." : "Found and added:\n" + string.Join("\n", added);
+                busy = false; bScan.IsEnabled = true; refresh();
+            };
+
             bClose.Click += (s, a) => w.Close();
             w.Closing += (s, a) => { if (busy) { cts?.Cancel(); } };
             w.ShowDialog();
