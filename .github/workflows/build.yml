@@ -36,7 +36,7 @@ jobs:
             --enable-encoder=mjpeg,rawvideo,srt,subrip,webvtt,ass,ssa \
             --enable-muxer=srt,webvtt,ass,image2,mjpeg,rawvideo,null \
             --enable-indev=lavfi \
-            --enable-filter=color,overlay,scale,crop,format,negate,null,buffer,buffersink,nullsrc,fps,setpts,pad \
+            --enable-filter=color,overlay,scale,crop,format,lut,negate,null,buffer,buffersink,nullsrc,fps,setpts,pad \
             --enable-bsf=null
           make -j4 ffmpeg.exe ffprobe.exe
           mkdir -p ../ffpack
@@ -65,7 +65,7 @@ jobs:
           foreach ($n in $need) { if ($n[0] -notmatch ("[\s,]" + [regex]::Escape($n[1]) + "[\s,]")) { $bad += $n[1] } }
           if ($bad.Count -gt 0) { throw ("missing: " + ($bad -join ',')) }
           Write-Host "all needed components present"
-          & $ff -hide_banner -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf scale=192:-2 -q:v 6 test.jpg
+          & $ff -hide_banner -f lavfi -i "color=c=black:s=320x180:r=5" -t 1 -frames:v 1 -vf negate,scale=192:-2 -q:v 6 test.jpg
           if (-not (Test-Path test.jpg)) { throw "thumbnail smoke test failed" }
           Get-Item test.jpg | Select-Object Length
       - uses: actions/upload-artifact@v4
@@ -222,4 +222,10 @@ jobs:
           $notes = ($notes -split "`n" | ForEach-Object { $_.TrimStart() }) -join "`n"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
           $files = Get-ChildItem release | ForEach-Object { $_.FullName }
-          gh release create "v$env:VER" $files --title "VidLingo v$env:VER (untested on Windows)" --notes-file notes.md
+          gh release view "v$env:VER" 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "v$env:VER" $files --clobber
+            gh release edit "v$env:VER" --title "VidLingo v$env:VER (untested on Windows)" --notes-file notes.md
+          } else {
+            gh release create "v$env:VER" $files --title "VidLingo v$env:VER (untested on Windows)" --notes-file notes.md
+          }
