@@ -68,7 +68,9 @@ namespace VidLingo
             }
             _dict = new DictDb(AppPaths.DictDb);
             try { _vocab = new VocabStore(); } catch (Exception ex) { AppPaths.Log("vocab: " + ex); MessageBox.Show("Could not open the vocabulary database: " + ex.Message); }
-            if (!_dict.Available) Toast("Offline dictionary not found (data\\dict.db). Online fallback only.", 6000);
+            if (!_dict.Available) Toast("Offline dictionary not installed yet. Open More > Components to download it.", 6000);
+            if (!_set.PacksPrompted && Packs.All.Any(x => !Packs.Installed(x)))
+                Dispatcher.BeginInvoke(new Action(() => { _set.PacksPrompted = true; _set.Save(); ShowComponents(true); }), DispatcherPriority.ApplicationIdle);
 
             SubEn.FontSize = _set.FontSize; SubAr.FontSize = Math.Round(_set.FontSize * 0.8);
             ChkPause.IsChecked = _set.AutoPause;
@@ -151,7 +153,7 @@ namespace VidLingo
                 {
                     _probe = new ProbeInfo();
                     AppPaths.Log("probe: " + ex.Message);
-                    Toast("ffprobe not available, embedded subtitles disabled. External .srt files still work.", 5000);
+                    Toast("Video tools are not installed, so embedded subtitles are off. External subtitle files still work. Open More > Components to install them.", 7000);
                 }
                 await BuildChoices();
             }
