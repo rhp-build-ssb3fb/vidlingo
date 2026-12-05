@@ -17,18 +17,57 @@ namespace VidLingo
         readonly Dictionary<string, string> _lemmaCache = new();
         public bool Available { get; private set; }
 
+        readonly List<SqliteConnection> _extra = new List<SqliteConnection>();
+        public List<string> ExtraPaths { get; } = new List<string>();
+        string _primaryPath;
+
         public DictDb(string path)
         {
             try
             {
                 if (File.Exists(path))
                 {
+                    _primaryPath = path;
                     _c = new SqliteConnection($"Data Source={path};Mode=ReadOnly");
                     _c.Open();
                     Available = true;
                 }
             }
             catch (Exception ex) { AppPaths.Log("dict open: " + ex.Message); Available = false; }
+            OpenSharedPacks();
+        }
+
+        // Dictionaries installed by VidLingo Dictionary or HoverDict live in the shared packs folder.
+        // They use the same dict.db layout, so they are opened read-only and used when the main one misses.
+        void OpenSharedPacks()
+        {
+            try
+            {
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VidLingoDictionaries", "packs");
+                if (!Directory.Exists(root)) return;
+                foreach (var d in Directory.GetDirectories(root))
+                {
+                    var p = Path.Combine(d, "dict.db");
+                    if (!File.Exists(p)) continue;
+                    if (!string.IsNullOrEmpty(_primaryPath) && string.Equals(p, _primaryPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    try
+                    {
+                        var c = new SqliteConnection("Data Source=" + p + ";Mode=ReadOnly");
+                        c.Open();
+                        _extra.Add(c);
+                        ExtraPaths.Add(p);
+                    }
+                    catch (Exception ex) { AppPaths.Log("shared dict open: " + ex.Message); }
+                }
+                if (_extra.Count > 0) Available = true;
+            }
+            catch (Exception ex) { AppPaths.Log("shared dict scan: " + ex.Message); }
+        }
+
+        IEnumerable<SqliteConnection> Conns()
+        {
+            if (_c != null) yield return _c;
+            foreach (var c in _extra) yield return c;
         }
 
         public static string Norm(string s)
@@ -42,32 +81,57 @@ namespace VidLingo
 
         string GetBlob(string w)
         {
-            using var cmd = _c.CreateCommand();
-            cmd.CommandText = "SELECT j FROM words WHERE w=$w";
-            cmd.Parameters.AddWithValue("$w", w);
-            var o = cmd.ExecuteScalar() as byte[];
-            if (o == null) return null;
-            using var ms = new MemoryStream(o);
-            ms.ReadByte(); ms.ReadByte();
-            using var z = new DeflateStream(ms, CompressionMode.Decompress);
-            using var sr = new StreamReader(z, Encoding.UTF8);
-            return sr.ReadToEnd();
+            foreach (var c in Conns())
+            {
+                try
+                {
+                    using var cmd = c.CreateCommand();
+                    cmd.CommandText = "SELECT j FROM words WHERE w=$w";
+                    cmd.Parameters.AddWithValue("$w", w);
+                    var o = cmd.ExecuteScalar() as byte[];
+                    if (o == null) continue;
+                    using var ms = new MemoryStream(o);
+                    ms.ReadByte(); ms.ReadByte();
+                    using var z = new DeflateStream(ms, CompressionMode.Decompress);
+                    using var sr = new StreamReader(z, Encoding.UTF8);
+                    return sr.ReadToEnd();
+                }
+                catch (Exception ex) { AppPaths.Log("dict blob: " + ex.Message); }
+            }
+            return null;
         }
 
         string FormLemma(string f)
         {
-            using var cmd = _c.CreateCommand();
-            cmd.CommandText = "SELECT lemma FROM forms WHERE f=$f";
-            cmd.Parameters.AddWithValue("$f", f);
-            return cmd.ExecuteScalar() as string;
+            foreach (var c in Conns())
+            {
+                try
+                {
+                    using var cmd = c.CreateCommand();
+                    cmd.CommandText = "SELECT lemma FROM forms WHERE f=$f";
+                    cmd.Parameters.AddWithValue("$f", f);
+                    var r = cmd.ExecuteScalar() as string;
+                    if (r != null) return r;
+                }
+                catch { }
+            }
+            return null;
         }
 
         bool Has(string w)
         {
-            using var cmd = _c.CreateCommand();
-            cmd.CommandText = "SELECT 1 FROM words WHERE w=$w";
-            cmd.Parameters.AddWithValue("$w", w);
-            return cmd.ExecuteScalar() != null;
+            foreach (var c in Conns())
+            {
+                try
+                {
+                    using var cmd = c.CreateCommand();
+                    cmd.CommandText = "SELECT 1 FROM words WHERE w=$w";
+                    cmd.Parameters.AddWithValue("$w", w);
+                    if (cmd.ExecuteScalar() != null) return true;
+                }
+                catch { }
+            }
+            return false;
         }
 
         IEnumerable<string> Candidates(string s)
