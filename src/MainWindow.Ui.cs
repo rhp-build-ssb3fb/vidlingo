@@ -314,15 +314,21 @@ namespace VidLingo
             SavedView.Visibility = _view == "saved" ? Visibility.Visible : Visibility.Collapsed;
             DictView.Visibility = _view == "dict" ? Visibility.Visible : Visibility.Collapsed;
             ReviewView.Visibility = _view == "review" ? Visibility.Visible : Visibility.Collapsed;
+            PlayView.Visibility = _view == "play" ? Visibility.Visible : Visibility.Collapsed;
+            TrView.Visibility = _view == "tr" ? Visibility.Visible : Visibility.Collapsed;
+            NavPlay.Background = B(_view == "play" ? "#6C63F2" : "#8A93A8");
+            NavTr.Background = B(_view == "tr" ? "#6C63F2" : "#8A93A8");
             NavSaved.Background = B(_view == "saved" ? "#6C63F2" : "#8A93A8");
             NavDict.Background = B(_view == "dict" ? "#6C63F2" : "#8A93A8");
             NavReview.Background = B(_view == "review" ? "#6C63F2" : "#8A93A8");
             TabEn.Background = B(!_arFirst ? "#6C63F2" : "#C5CCDA"); TabEn.Foreground = !_arFirst ? Brushes.White : Brushes.Black;
             TabAr.Background = B(_arFirst ? "#6C63F2" : "#C5CCDA"); TabAr.Foreground = _arFirst ? Brushes.White : Brushes.Black;
-            PanelTitle.Text = _view == "dict" ? "القاموس" : (_view == "review" ? "المراجعة" : "المفضلة");
+            PanelTitle.Text = _view == "dict" ? "القاموس" : (_view == "review" ? "المراجعة" : (_view == "play" ? "قائمة التشغيل" : (_view == "tr" ? "النص" : "المفضلة")));
             if (_view == "saved") FillSaved();
             else if (_view == "dict") FillDict();
-            else StartReview();
+            else if (_view == "review") StartReview();
+            else if (_view == "tr") { FillTranscript(); SyncTranscript(); }
+            else FillPlaylist();
         }
 
         Border Card(string word, string ar, string pos, string ipa, string def, bool saved, Action open, Action toggle, string audioUrl = null)
