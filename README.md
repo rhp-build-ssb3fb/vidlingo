@@ -26,7 +26,8 @@ Free, open-source Windows 10/11 desktop app for learning English from your own v
 Press F1 in the app for the full list. Main ones: Space play/pause, Left/Right seek, A / D previous / next line, R replay line, C loop line, F fullscreen, Esc close popup.
 
 ## Install
-Download `VidLingo-Setup-vX.Y.Z.exe` (installer) or the portable `.zip` from Releases. No other install is needed (.NET, VLC and ffmpeg are bundled).
+Download `VidLingo-Setup-vX.Y.Z.exe` (small installer, includes the video engine) or the portable `.zip` from Releases. Needs Windows 10 (1903 or later) or Windows 11; it uses the .NET Framework 4.8 that Windows already has.
+On first run the app offers to download two optional components, once: the offline dictionary (about 24 MB) and the video tools (ffmpeg, about 12 MB; for embedded subtitles, OCR and timeline thumbnails). You can also do it later from More > Components, or install them from the `vidlingo-pack-*.zip` files on the release page ("Install from a zip file").
 For OCR of image subtitles Windows needs the English OCR language pack (Settings > Time & language > Language & region).
 
 ## Build
