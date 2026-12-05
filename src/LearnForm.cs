@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace VidLingo
+{
+    /// <summary>
+    /// Learn mode: read a text file or a subtitle file as a lesson.
+    /// Sentence blocks run down the left, the selected block shows English and Arabic side by side,
+    /// and the words that carry the lesson are ranked on the right with their Arabic meaning.
+    /// Arabic comes from the file itself when it is bilingual, otherwise from the built-in dictionary.
+    /// </summary>
+    public class LearnForm : Window
+    {
+        public class Block
+        {
+            public string En = "";
+            public string Ar = "";
+            public bool PendingAr;      // no Arabic yet: shown as pending, never invented
+            public double Time;
+        }
+
+        public List<Block> Blocks { get; } = new List<Block>();
+        public string LessonName = "";
+
+        readonly DictDb dict;
+        readonly ListBox list = new ListBox();
+        readonly StackPanel lines = new StackPanel();
+        readonly StackPanel keys = new StackPanel();
+        readonly TextBlock status = new TextBlock();
+        readonly TextBlock lessonTitle = new TextBlock();
+        int current = -1;
+
+        static readonly Brush Bg = B("#0F1117"), Panel = B("#171A24"), Card = B("#1E2230"),
+            Accent = B("#6C63F2"), Text = B("#E6E8F5"), Dim = B("#9EA3C8"), Gold = B("#FFE27A");
+
+        static Brush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+
+        static readonly HashSet<string> Stop = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "the","a","an","and","or","but","if","of","to","in","on","at","for","with","from","by","as","is","are","was","were",
+            "be","been","being","am","do","does","did","have","has","had","will","would","can","could","should","may","might",
+            "i","you","he","she","it","we","they","me","him","her","us","them","my","your","his","its","our","their","this",
+            "that","these","those","there","here","what","which","who","whom","when","where","why","how","not","no","yes",
+            "so","than","then","too","very","just","also","up","down","out","off","over","about","into","more","most","some",
+            "any","all","one","two","s","t","don","didn","doesn","isn","aren","wasn","weren","couldn","wouldn"
+        };
+
+        public LearnForm(DictDb d)
+        {
+            dict = d;
+            Title = "VidLingo Learn - read a text as a lesson";
+            Width = 1280; Height = 820; MinWidth = 900; MinHeight = 560;
+            Background = Bg; FontFamily = new FontFamily("Segoe UI, Tahoma");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            var root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) });
+
+            var head = new Grid { Background = Panel };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 10, 10, 10) };
+            brand.Children.Add(new TextBlock { Text = "Learn", Foreground = Text, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            brand.Children.Add(new TextBlock { Text = "  read a text, sentence by sentence", Foreground = Dim, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 0, 0) });
+            head.Children.Add(brand);
+
+            lessonTitle.Text = "No lesson open";
+            lessonTitle.Foreground = Dim; lessonTitle.FontSize = 12; lessonTitle.VerticalAlignment = VerticalAlignment.Center;
+            lessonTitle.Margin = new Thickness(16, 0, 16, 0);
+            Grid.SetColumn(lessonTitle, 1);
+            head.Children.Add(lessonTitle);
+
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 12, 8) };
+            var open = new Button { Content = "Open text or subtitles", Padding = new Thickness(12, 6, 12, 6) };
+            open.Click += (o, e) => OpenDialog();
+            acts.Children.Add(open);
+            status.Foreground = Dim; status.FontSize = 12; status.VerticalAlignment = VerticalAlignment.Center; status.Margin = new Thickness(12, 0, 0, 0);
+            acts.Children.Add(status);
+            Grid.SetColumn(acts, 2);
+            head.Children.Add(acts);
+            Grid.SetRow(head, 0); Grid.SetColumnSpan(head, 3);
+            root.Children.Add(head);
+
+            list.Background = Panel; list.BorderThickness = new Thickness(0);
+            list.Foreground = Text;
+            list.SelectionChanged += (o, e) => { if (list.SelectedIndex >= 0) ShowBlock(list.SelectedIndex); };
+            var left = new DockPanel { Margin = new Thickness(10, 10, 6, 10) };
+            var leftHead = new TextBlock { Text = "BLOCKS", Foreground = Dim, FontSize = 11, FontWeight = FontWeights.Bold, Margin = new Thickness(4, 0, 0, 6) };
+            DockPanel.SetDock(leftHead, Dock.Top);
+            left.Children.Add(leftHead);
+            left.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            Grid.SetColumn(left, 0); Grid.SetRow(left, 1);
+            root.Children.Add(left);
+
+            var centre = new Border { Background = Card, CornerRadius = new CornerRadius(12), Margin = new Thickness(6, 10, 6, 10), Padding = new Thickness(22, 18, 22, 18) };
+            centre.Child = new ScrollViewer { Content = lines, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            Grid.SetColumn(centre, 1); Grid.SetRow(centre, 1);
+            root.Children.Add(centre);
+
+            var right = new DockPanel { Margin = new Thickness(6, 10, 10, 10) };
+            var rightHead = new TextBlock { Text = "KEY WORDS", Foreground = Dim, FontSize = 11, FontWeight = FontWeights.Bold, Margin = new Thickness(6, 0, 0, 6) };
+            DockPanel.SetDock(rightHead, Dock.Top);
+            right.Children.Add(rightHead);
+            right.Children.Add(new ScrollViewer { Content = keys, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            Grid.SetColumn(right, 2); Grid.SetRow(right, 1);
+            root.Children.Add(right);
+
+            Content = root;
+            ShowEmpty();
+        }
+
+        void ShowEmpty()
+        {
+            lines.Children.Clear();
+            lines.Children.Add(new TextBlock
+            {
+                Text = "Open a text file (.txt) or a subtitle file (.srt, .vtt, .ass) to turn it into a lesson.\nافتح ملف نص أو ترجمة لتحويله إلى درس.",
+                Foreground = Dim, FontSize = 15, TextWrapping = TextWrapping.Wrap, LineHeight = 26
+            });
+        }
+
+        void OpenDialog()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Text and subtitles (*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.txt;*.srt;*.vtt;*.ass;*.ssa|All files (*.*)|*.*",
+                Title = "Open a lesson"
+            };
+            if (dlg.ShowDialog(this) == true) LoadFile(dlg.FileName);
+        }
+
+        public void LoadFile(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            LessonName = Path.GetFileName(path);
+            if (ext == ".srt" || ext == ".vtt" || ext == ".ass" || ext == ".ssa")
+            {
+                var cues = Srt.ParseFile(path);
+                var ls = new List<string>();
+                foreach (var c in cues) { if (!string.IsNullOrWhiteSpace(c.Text)) ls.Add(c.Text.Replace("\r", " ").Replace("\n", " ")); }
+                Build(ls, cues.Select(c => c.Start).ToList());
+            }
+            else
+            {
+                Build(File.ReadAllLines(path).ToList(), null);
+            }
+            Finish();
+        }
+
+        public void LoadText(string text, string name)
+        {
+            LessonName = name ?? "";
+            var raw = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var ls = new List<string>();
+            foreach (var l in raw)
+            {
+                var t = l.Trim();
+                if (t.Length > 0) ls.Add(t);
+            }
+            Build(ls, null);
+            Finish();
+        }
+
+        void Finish()
+        {
+            lessonTitle.Text = string.IsNullOrEmpty(LessonName) ? Blocks.Count + " blocks" : LessonName + "  ·  " + Blocks.Count + " blocks";
+            list.Items.Clear();
+            for (int i = 0; i < Blocks.Count; i++) list.Items.Add(BlockItem(i));
+            BuildKeyWords();
+            if (Blocks.Count > 0) { list.SelectedIndex = 0; ShowBlock(0); }
+            else ShowEmpty();
+        }
+
+        // One row in the block list: the English line with its Arabic under it.
+        ListBoxItem BlockItem(int i)
+        {
+            var b = Blocks[i];
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock
+            {
+                Text = b.En, Foreground = Text, FontSize = 13, TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight
+            });
+            sp.Children.Add(new TextBlock
+            {
+                Text = b.Ar.Length > 0 ? b.Ar : "Arabic pending",
+                Foreground = b.Ar.Length > 0 ? Gold : Dim, FontSize = 12, TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.RightToLeft,
+                TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 2, 0, 0)
+            });
+            var it = new ListBoxItem { Content = sp, Padding = new Thickness(10, 7, 10, 7), Background = Panel, Foreground = Text, Margin = new Thickness(0, 0, 0, 3) };
+            return it;
+        }
+
+        // A bilingual file puts the Arabic line under its English line; an English-only file leaves
+        // the Arabic pending, which is shown as pending rather than guessed.
+        void Build(List<string> linesIn, List<double> times)
+        {
+            Blocks.Clear();
+            for (int i = 0; i < linesIn.Count; i++)
+            {
+                string t = Clean(linesIn[i]);
+                if (t.Length == 0) continue;
+                if (DictDb.IsArabic(t))
+                {
+                    if (Blocks.Count > 0 && Blocks[Blocks.Count - 1].Ar.Length == 0)
+                    {
+                        Blocks[Blocks.Count - 1].Ar = t;
+                        Blocks[Blocks.Count - 1].PendingAr = false;
+                    }
+                    continue;
+                }
+                Blocks.Add(new Block { En = t, PendingAr = true, Time = times != null && i < times.Count ? times[i] : 0 });
+            }
+        }
+
+        static string Clean(string s)
+        {
+            s = Regex.Replace(s ?? "", "<[^>]+>", " ");
+            s = Regex.Replace(s, "\\{\\\\[^}]*\\}", " ");
+            s = s.Replace("&nbsp;", " ");
+            return Regex.Replace(s, "\\s+", " ").Trim();
+        }
+
+        public void ShowBlock(int i)
+        {
+            if (i < 0 || i >= Blocks.Count) return;
+            current = i;
+            var b = Blocks[i];
+            lines.Children.Clear();
+
+            lines.Children.Add(new TextBlock { Text = (i + 1) + " / " + Blocks.Count, Foreground = Dim, FontSize = 11, Margin = new Thickness(0, 0, 0, 10) });
+            lines.Children.Add(new TextBlock
+            {
+                Text = b.En, Foreground = Text, FontSize = 26, TextWrapping = TextWrapping.Wrap, LineHeight = 38,
+                TextAlignment = TextAlignment.Left, FlowDirection = FlowDirection.LeftToRight
+            });
+
+            if (b.Ar.Length > 0)
+                lines.Children.Add(new TextBlock
+                {
+                    Text = b.Ar, Foreground = Gold, FontSize = 24, TextWrapping = TextWrapping.Wrap, LineHeight = 36,
+                    TextAlignment = TextAlignment.Right, FlowDirection = FlowDirection.RightToLeft, Margin = new Thickness(0, 12, 0, 0)
+                });
+            else if (b.PendingAr)
+                lines.Children.Add(new TextBlock
+                {
+                    Text = "Arabic pending - this line has no Arabic in the file yet",
+                    Foreground = Dim, FontSize = 12, Margin = new Thickness(0, 12, 0, 0)
+                });
+
+            var words = Words(b.En).Where(w => !Stop.Contains(w)).Distinct(StringComparer.OrdinalIgnoreCase).Take(14).ToList();
+            if (words.Count > 0)
+            {
+                lines.Children.Add(new TextBlock { Text = "WORDS IN THIS BLOCK", Foreground = Dim, FontSize = 11, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 22, 0, 8) });
+                var wrap = new WrapPanel();
+                foreach (var w in words)
+                {
+                    var chip = new Border { Background = Panel, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6) };
+                    var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                    sp.Children.Add(new TextBlock { Text = w, Foreground = Text, FontSize = 13 });
+                    var ar = Gloss(w);
+                    if (ar.Length > 0) sp.Children.Add(new TextBlock { Text = "  " + ar, Foreground = Dim, FontSize = 12, FlowDirection = FlowDirection.RightToLeft });
+                    chip.Child = sp;
+                    chip.Cursor = System.Windows.Input.Cursors.Hand;
+                    chip.ToolTip = "Look up " + w;
+                    chip.MouseLeftButtonUp += (o, e) => OpenWord(w);
+                    wrap.Children.Add(chip);
+                }
+                lines.Children.Add(wrap);
+            }
+        }
+
+        void OpenWord(string w)
+        {
+            try
+            {
+                var r = dict != null ? dict.Lookup(w) : null;
+                if (r == null || !r.Found) { status.Text = "not in the dictionary: " + w; return; }
+                status.Text = w + " - " + r.ArabicSummary(4);
+            }
+            catch { }
+        }
+
+        string Gloss(string w)
+        {
+            try
+            {
+                if (dict == null) return "";
+                var r = dict.Lookup(w);
+                if (r == null || !r.Found) return "";
+                return r.ArabicSummary(2);
+            }
+            catch { return ""; }
+        }
+
+        static IEnumerable<string> Words(string s)
+        {
+            foreach (Match m in Regex.Matches(s ?? "", "[A-Za-z][A-Za-z'\\-]+"))
+            {
+                var w = m.Value.Trim('\'', '-').ToLowerInvariant();
+                if (w.Length > 1) yield return w;
+            }
+        }
+
+        // The words worth learning in this lesson: frequent first, longer words ahead of short ones,
+        // everyday filler dropped. Each one carries its Arabic meaning from the built-in dictionary.
+        public List<KeyValuePair<string, int>> RankKeyWords(int take = 18)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var b in Blocks)
+                foreach (var w in Words(b.En))
+                {
+                    if (Stop.Contains(w)) continue;
+                    int n; counts.TryGetValue(w, out n); counts[w] = n + 1;
+                }
+            var ranked = counts
+                .Select(kv => new { W = kv.Key, N = kv.Value, Score = kv.Value * (1.0 + Math.Min(6, Math.Max(0, kv.Key.Length - 3)) * 0.25) })
+                .OrderByDescending(x => x.Score).ThenBy(x => x.W)
+                .Take(take)
+                .ToList();
+            return ranked.Select(x => new KeyValuePair<string, int>(x.W, x.N)).ToList();
+        }
+
+        void BuildKeyWords()
+        {
+            keys.Children.Clear();
+            var ranked = RankKeyWords();
+            foreach (var kv in ranked)
+            {
+                var row = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 7) };
+                var sp = new StackPanel();
+                var top = new StackPanel { Orientation = Orientation.Horizontal };
+                top.Children.Add(new TextBlock { Text = kv.Key, Foreground = Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+                top.Children.Add(new Border
+                {
+                    Background = Accent, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(8, 1, 0, 0),
+                    Child = new TextBlock { Text = "x" + kv.Value, Foreground = Brushes.White, FontSize = 11 }
+                });
+                sp.Children.Add(top);
+                var ar = Gloss(kv.Key);
+                sp.Children.Add(new TextBlock
+                {
+                    Text = ar.Length > 0 ? ar : "-",
+                    Foreground = ar.Length > 0 ? Gold : Dim, FontSize = 14, FlowDirection = FlowDirection.RightToLeft,
+                    TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap
+                });
+                row.Child = sp;
+                row.Cursor = System.Windows.Input.Cursors.Hand;
+                row.ToolTip = "Look up " + kv.Key;
+                row.MouseLeftButtonUp += (o, e) => OpenWord(kv.Key);
+                keys.Children.Add(row);
+            }
+            if (ranked.Count == 0)
+                keys.Children.Add(new TextBlock { Text = "No words yet - open a lesson first.", Foreground = Dim, FontSize = 12 });
+        }
+
+        public int FirstBlockOf(string word)
+        {
+            for (int i = 0; i < Blocks.Count; i++)
+                if (Words(Blocks[i].En).Any(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase))) return i;
+            return -1;
+        }
+
+        public void Select(int i)
+        {
+            if (i < 0 || i >= Blocks.Count) return;
+            list.SelectedIndex = i;
+            list.ScrollIntoView(list.Items[i]);
+            ShowBlock(i);
+        }
+    }
+}
