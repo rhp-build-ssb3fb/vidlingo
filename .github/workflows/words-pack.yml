@@ -1,0 +1,44 @@
+name: words pack
+
+# Builds the optional exact-word-timing pack (Whisper tiny.en) once and attaches it to a release.
+# It is not part of the normal build, so app releases stay fast and small.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to attach the pack to, for example v1.3.3"
+        required: true
+
+jobs:
+  words:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build whisper.cpp
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp wcpp
+          cmake -S wcpp -B wcpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON
+          cmake --build wcpp/build --config Release --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw "whisper.cpp build failed" }
+
+      - name: Collect binaries and model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path packs/words | Out-Null
+          $exe = Get-ChildItem wcpp/build -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+          if (-not $exe) { throw "whisper-cli.exe was not produced" }
+          Copy-Item $exe.FullName packs/words/
+          Get-ChildItem (Split-Path $exe.FullName) -Filter *.dll | Copy-Item -Destination packs/words/
+          Invoke-WebRequest -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin" -OutFile packs/words/ggml-tiny.en.bin
+          Compress-Archive -Path packs/words/* -DestinationPath vidlingo-pack-words.zip -CompressionLevel Optimal
+          Get-ChildItem packs/words | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,2)}}
+          "pack: {0:N1} MB" -f ((Get-Item vidlingo-pack-words.zip).Length/1MB)
+
+      - name: Attach to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.version }}" vidlingo-pack-words.zip --clobber --repo ${{ github.repository }}
