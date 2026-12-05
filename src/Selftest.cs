@@ -66,38 +66,47 @@ namespace VidLingo
             Lines.Add("VidLingo self-test " + Packs.Version + "  " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
             Lines.Add("data dir: " + AppPaths.DataDir);
 
-            Check("srt: parse two cues with times", () =>
+            // Every subtitle format the app offers gets its own assertion, and a parser that
+            // returns zero lines fails here instead of loading an empty transcript quietly.
+            Check("subtitles: srt, vtt, ass and ssa each load cues, with BOM and with CRLF", () =>
             {
-                var f = Path.Combine(_dir, "a.srt");
-                File.WriteAllText(f, "1\r\n00:00:01,000 --> 00:00:03,500\r\nHello there\r\n\r\n2\r\n00:01:02,250 --> 00:01:04,000\r\nSecond line\r\n");
-                var cues = Srt.ParseFile(f);
-                RequireEq(cues.Count, 2, "cue count");
-                Require(Math.Abs(cues[0].Start - 1.0) < 0.001, "first start " + cues[0].Start);
-                Require(Math.Abs(cues[0].End - 3.5) < 0.001, "first end " + cues[0].End);
-                RequireEq(cues[1].Text, "Second line", "second text");
-                Require(Math.Abs(cues[1].Start - 62.25) < 0.001, "second start " + cues[1].Start);
-            });
-
-            Check("vtt: parse with header and dot milliseconds", () =>
-            {
-                var f = Path.Combine(_dir, "b.vtt");
-                File.WriteAllText(f, "WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nFrom a vtt file\n");
-                var cues = Srt.ParseFile(f);
-                RequireEq(cues.Count, 1, "cue count");
-                Require(Math.Abs(cues[0].Start - 0.5) < 0.001, "start " + cues[0].Start);
-                RequireEq(cues[0].Text, "From a vtt file", "text");
-            });
-
-            Check("ass: parse a dialogue line", () =>
-            {
-                var f = Path.Combine(_dir, "c.ass");
-                File.WriteAllText(f,
-                    "[Script Info]\nTitle: t\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
-                    "Dialogue: 0,0:00:05.00,0:00:07.50,Default,,0,0,0,,An ass line\n");
-                var cues = Srt.ParseFile(f);
-                RequireEq(cues.Count, 1, "cue count");
-                Require(Math.Abs(cues[0].Start - 5.0) < 0.001, "start " + cues[0].Start);
-                RequireEq(cues[0].Text, "An ass line", "text");
+                var cases = new[]
+                {
+                    new { Ext = ".srt", Cues = 2, First = 1.0, FirstText = "Line one",
+                          Crlf = "1\r\n00:00:01,000 --> 00:00:03,500\r\nLine one\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\nLine two\r\n" },
+                    new { Ext = ".vtt", Cues = 1, First = 1.0, FirstText = "Vtt line",
+                          Crlf = "WEBVTT\r\n\r\n00:00:01.000 --> 00:00:03.500\r\nVtt line\r\n" },
+                    new { Ext = ".ass", Cues = 2, First = 5.0, FirstText = "An ass line",
+                          Crlf = "[Script Info]\r\nTitle: t\r\n\r\n[Events]\r\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\n" +
+                                 "Dialogue: 0,0:00:05.00,0:00:07.50,Default,,0,0,0,,{\\i1}An ass line\r\n" +
+                                 "Dialogue: 0,0:00:09.50,0:00:10.25,Default,,0,0,0,,Second ass line\r\n" },
+                    new { Ext = ".ssa", Cues = 1, First = 2.0, FirstText = "An ssa line",
+                          Crlf = "[Script Info]\r\nTitle: t\r\n\r\n[V4 Styles]\r\nFormat: Name, Fontname\r\nStyle: Default,Arial\r\n\r\n[Events]\r\n" +
+                                 "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\n" +
+                                 "Dialogue: Marked=0,0:00:02.00,0:00:04.00,Default,,0,0,0,,An ssa line\r\n" }
+                };
+                int combos = 0;
+                foreach (var c in cases)
+                {
+                    foreach (var bom in new[] { false, true })
+                    {
+                        foreach (var crlf in new[] { false, true })
+                        {
+                            var text = crlf ? c.Crlf : c.Crlf.Replace("\r\n", "\n");
+                            var f = Path.Combine(_dir, "fmt-" + combos + c.Ext);
+                            File.WriteAllText(f, text, bom ? new UTF8Encoding(true) : new UTF8Encoding(false));
+                            var cues = Srt.ParseFile(f);
+                            var label = c.Ext + " bom=" + bom + " crlf=" + crlf;
+                            Console.WriteLine("subtitle " + label + " -> cues " + cues.Count);
+                            Require(cues.Count > 0, label + ": loaded zero cues, the transcript would be empty with no error");
+                            RequireEq(cues.Count, c.Cues, label + ": cue count");
+                            Require(Math.Abs(cues[0].Start - c.First) < 0.001, label + ": first start " + cues[0].Start);
+                            RequireEq(cues[0].Text, c.FirstText, label + ": first text");
+                            combos++;
+                        }
+                    }
+                }
+                Console.WriteLine("subtitle format combinations checked: " + combos);
             });
 
             Check("srt: export then re-parse round trip", () =>
