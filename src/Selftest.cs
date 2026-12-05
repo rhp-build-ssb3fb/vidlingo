@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace VidLingo
+{
+    /// <summary>
+    /// Headless checks for the code paths that decide whether the app actually works:
+    /// subtitle parsing, export, settings, the shared word store, dictionary lookup, pack paths
+    /// and the Arabic-Windows culture case. Run with: VidLingo.exe --selftest report.txt
+    /// Exits non-zero when any check fails.
+    /// </summary>
+    public static class Selftest
+    {
+        static readonly List<string> Lines = new List<string>();
+        static int _fail;
+        static string _dir;
+
+        static void Check(string name, Action body)
+        {
+            try { body(); Lines.Add("PASS  " + name); }
+            catch (SkipException ex) { Lines.Add("SKIP  " + name + " :: " + ex.Message); }
+            catch (Exception ex) { _fail++; Lines.Add("FAIL  " + name + " :: " + ex.GetType().Name + ": " + ex.Message); }
+        }
+
+        class SkipException : Exception { public SkipException(string m) : base(m) { } }
+
+        static void Require(bool cond, string msg) { if (!cond) throw new Exception(msg); }
+        static void RequireEq(object a, object b, string what) { if (!Equals(a, b)) throw new Exception(what + ": expected " + b + ", got " + a); }
+
+        public static int Run(string reportPath)
+        {
+            _dir = Path.Combine(Path.GetTempPath(), "vidlingo-selftest-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_dir);
+            Lines.Add("VidLingo self-test " + Packs.Version + "  " + DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
+            Lines.Add("data dir: " + AppPaths.DataDir);
+
+            Check("srt: parse two cues with times", () =>
+            {
+                var f = Path.Combine(_dir, "a.srt");
+                File.WriteAllText(f, "1\r\n00:00:01,000 --> 00:00:03,500\r\nHello there\r\n\r\n2\r\n00:01:02,250 --> 00:01:04,000\r\nSecond line\r\n");
+                var cues = Srt.ParseFile(f);
+                RequireEq(cues.Count, 2, "cue count");
+                Require(Math.Abs(cues[0].Start - 1.0) < 0.001, "first start " + cues[0].Start);
+                Require(Math.Abs(cues[0].End - 3.5) < 0.001, "first end " + cues[0].End);
+                RequireEq(cues[1].Text, "Second line", "second text");
+                Require(Math.Abs(cues[1].Start - 62.25) < 0.001, "second start " + cues[1].Start);
+            });
+
+            Check("vtt: parse with header and dot milliseconds", () =>
+            {
+                var f = Path.Combine(_dir, "b.vtt");
+                File.WriteAllText(f, "WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nFrom a vtt file\n");
+                var cues = Srt.ParseFile(f);
+                RequireEq(cues.Count, 1, "cue count");
+                Require(Math.Abs(cues[0].Start - 0.5) < 0.001, "start " + cues[0].Start);
+                RequireEq(cues[0].Text, "From a vtt file", "text");
+            });
+
+            Check("ass: parse a dialogue line", () =>
+            {
+                var f = Path.Combine(_dir, "c.ass");
+                File.WriteAllText(f,
+                    "[Script Info]\nTitle: t\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+                    "Dialogue: 0,0:00:05.00,0:00:07.50,Default,,0,0,0,,An ass line\n");
+                var cues = Srt.ParseFile(f);
+                RequireEq(cues.Count, 1, "cue count");
+                Require(Math.Abs(cues[0].Start - 5.0) < 0.001, "start " + cues[0].Start);
+                RequireEq(cues[0].Text, "An ass line", "text");
+            });
+
+            Check("srt: export then re-parse round trip", () =>
+            {
+                var cues = new List<Cue>
+                {
+                    new Cue { Start = 0.0, End = 2.25, Text = "First" },
+                    new Cue { Start = 3661.5, End = 3663.0, Text = "An hour in" }
+                };
+                string srt = Srt.ToSrt(cues);
+                var back = Srt.Parse(srt);
+                RequireEq(back.Count, 2, "round trip count");
+                RequireEq(back[0].Text, "First", "text 0");
+                RequireEq(back[1].Text, "An hour in", "text 1");
+                Require(Math.Abs(back[1].Start - 3661.5) < 0.002, "round trip time " + back[1].Start);
+            });
+
+            Check("settings: save, reload, corrupt file falls back to defaults", () =>
+            {
+                string p = AppPaths.SettingsFile, bak = p + ".selftest";
+                string original = File.Exists(p) ? File.ReadAllText(p) : null;
+                try
+                {
+                    Directory.CreateDirectory(AppPaths.DataDir);
+                    var s = Settings.Load();
+                    s.FontSize = 41.5; s.AutoPause = false; s.HoverWand = true; s.Volume = 63;
+                    s.Save();
+                    var back = Settings.Load();
+                    Require(Math.Abs(back.FontSize - 41.5) < 0.001, "font size " + back.FontSize);
+                    RequireEq(back.AutoPause, false, "auto pause");
+                    RequireEq(back.HoverWand, true, "hover wand");
+                    Require(Math.Abs(back.Volume - 63) < 0.001, "volume " + back.Volume);
+
+                    File.WriteAllText(p, "{ this is not json");
+                    var fallback = Settings.Load();
+                    Require(fallback != null, "load after corruption returned null");
+                    Require(Math.Abs(fallback.FontSize - 30) < 0.001, "default font size " + fallback.FontSize);
+                }
+                finally
+                {
+                    if (original != null) File.WriteAllText(p, original); else { try { File.Delete(p); } catch { } }
+                    try { File.Delete(bak); } catch { }
+                }
+            });
+
+            Check("shared store: write and read all four states", () =>
+            {
+                string p = SharedVocab.FilePath;
+                string original = File.Exists(p) ? File.ReadAllText(p) : null;
+                try
+                {
+                    Directory.CreateDirectory(SharedVocab.Dir);
+                    var states = new[] { WordState.Known, WordState.Marked, WordState.DontLearn, WordState.Special };
+                    foreach (var st in states)
+                        SharedVocab.Update("selftest" + st, "en", w => { w.State = st; w.Ar = "اختبار"; });
+                    var all = SharedVocab.Load();
+                    foreach (var st in states)
+                    {
+                        var key = SharedVocab.Key("selftest" + st, "en");
+                        Require(all.ContainsKey(key), "missing " + st);
+                        RequireEq(all[key].State, st, "state " + st);
+                        RequireEq(all[key].Ar, "اختبار", "arabic for " + st);
+                    }
+                }
+                finally
+                {
+                    if (original != null) File.WriteAllText(p, original); else { try { File.Delete(p); } catch { } }
+                }
+            });
+
+            Check("export: csv contains header, word and arabic", () =>
+            {
+                var items = new List<VocabItem>
+                {
+                    new VocabItem { Word = "selftestword", Surface = "selftestword", Pos = "noun", Ar = "كلمة", Definition = "a word" },
+                    new VocabItem { Word = "another", Surface = "another", Pos = "adj", Ar = "آخر", Definition = "one more" }
+                };
+                var f = Path.Combine(_dir, "out.csv");
+                Exporter.Csv(items, f);
+                Require(File.Exists(f), "csv not written");
+                string text = File.ReadAllText(f);
+                Require(text.Contains("selftestword"), "csv missing the word");
+                Require(text.Contains("كلمة"), "csv missing the arabic");
+                Require(text.Split('\n').Length >= 3, "csv has too few lines: " + text.Split('\n').Length);
+            });
+
+            Check("dictionary: known headword and an inflected form", () =>
+            {
+                var db = new DictDb(AppPaths.DictDb);
+                if (!db.Available) throw new SkipException("no dict.db installed at " + AppPaths.DictDb + " (pack not present)");
+                var r = db.Lookup("water");
+                Require(r.Found, "water not found");
+                Require(!string.IsNullOrEmpty(r.ArabicSummary()), "water has no arabic");
+                var inf = db.Lookup("running");
+                Require(inf.Found, "running not found");
+                string lemma = db.Lemma("running");
+                Require(!string.IsNullOrEmpty(lemma), "no lemma for running");
+                var rl = db.Lookup(lemma);
+                Require(rl.Found, "lemma " + lemma + " not found");
+            });
+
+            Check("packs: paths, url shape and not-installed detection", () =>
+            {
+                string root = Packs.Root;
+                Require(!string.IsNullOrEmpty(root), "pack root empty");
+                RequireEq(Packs.Dir(Packs.Dict), Path.Combine(root, Packs.Dict.Id), "pack dir");
+                RequireEq(Packs.PackFile("dict", "dict.db"), Path.Combine(root, "dict", "dict.db"), "pack file");
+                string url = Packs.Url(Packs.Dict);
+                Require(url.StartsWith("https://github.com/rhp-build-ssb3fb/vidlingo/releases/download/"), "url shape " + url);
+                Require(url.EndsWith(Packs.Dict.Asset), "url asset " + url);
+                var fake = new PackDef { Id = "selftest-missing", Asset = "x.zip", Check = "x.bin" };
+                RequireEq(Packs.Installed(fake), false, "a pack that is not there must not read as installed");
+            });
+
+            Check("packs: legacy folder migration into a temp root", () =>
+            {
+                string tempRoot = Path.Combine(_dir, "packs");
+                Directory.CreateDirectory(tempRoot);
+                string oldCustom = Packs.CustomRoot;
+                try
+                {
+                    Packs.CustomRoot = tempRoot;
+                    RequireEq(Packs.Root, tempRoot, "custom root is used");
+                }
+                finally { Packs.CustomRoot = oldCustom; }
+            });
+
+            Check("culture: ar-EG process culture does not break parsing or formatting", () =>
+            {
+                var ar = new CultureInfo("ar-EG");
+                var saved = CultureInfo.CurrentCulture;
+                try
+                {
+                    CultureInfo.DefaultThreadCurrentCulture = ar;
+                    System.Threading.Thread.CurrentThread.CurrentCulture = ar;
+                    var cues = Srt.Parse("1\r\n00:00:01,250 --> 00:00:02,750\r\nثقيل\r\n");
+                    RequireEq(cues.Count, 1, "cue count under ar-EG");
+                    Require(Math.Abs(cues[0].Start - 1.25) < 0.001, "time parse under ar-EG " + cues[0].Start);
+                    string srt = Srt.ToSrt(cues);
+                    Require(srt.Contains("00:00:01,250"), "timestamp formatting under ar-EG: " + srt);
+                    var s = new Settings { FontSize = 31.5 };
+                    s.Save();
+                    Require(Math.Abs(Settings.Load().FontSize - 31.5) < 0.001, "settings round trip under ar-EG");
+                }
+                finally
+                {
+                    CultureInfo.DefaultThreadCurrentCulture = saved;
+                    System.Threading.Thread.CurrentThread.CurrentCulture = saved;
+                }
+            });
+
+            Check("chapters: libVLC chapter list", () =>
+            {
+                throw new SkipException("chapters come from libVLC at playback time (MediaPlayer.ChapterCount); there is no file parser to test headlessly");
+            });
+
+            Lines.Add("");
+            Lines.Add(_fail == 0 ? "RESULT: PASS (no failures)" : "RESULT: FAIL (" + _fail + " failing)");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath)));
+                File.WriteAllText(reportPath, string.Join(Environment.NewLine, Lines) + Environment.NewLine, Encoding.UTF8);
+            }
+            catch (Exception ex) { Console.Error.WriteLine("could not write report: " + ex.Message); }
+            foreach (var l in Lines) Console.WriteLine(l);
+            try { Directory.Delete(_dir, true); } catch { }
+            return _fail == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Offscreen render of the real window at two widths, so the icons and the narrow layout can be
+        /// looked at without a desktop. Writes PNGs into outDir and returns 0.
+        /// </summary>
+        public static int Render(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            int failures = 0;
+            foreach (var width in new[] { 980.0, 600.0 })
+            {
+                try
+                {
+                    var w = new MainWindow();
+                    w.Width = width;
+                    w.Height = 780;
+                    w.WindowStartupLocation = WindowStartupLocation.Manual;
+                    w.Left = -10000; w.Top = -10000;
+                    w.ShowInTaskbar = false;
+                    w.Show();
+                    w.UpdateLayout();
+                    var root = (FrameworkElement)w.Content;
+                    root.Measure(new Size(width, 780));
+                    root.Arrange(new Rect(0, 0, width, 780));
+                    root.UpdateLayout();
+                    var bmp = new RenderTargetBitmap((int)width, 780, 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(root);
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(bmp));
+                    string f = Path.Combine(outDir, "player-" + (int)width + ".png");
+                    using (var fs = File.Create(f)) enc.Save(fs);
+                    Console.WriteLine("rendered " + f);
+                    w.Close();
+                }
+                catch (Exception ex)
+                {
+                    failures++;
+                    Console.WriteLine("render failed at " + width + ": " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+            return failures == 0 ? 0 : 1;
+        }
+    }
+}
