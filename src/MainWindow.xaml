@@ -44,9 +44,12 @@
                         <Border x:Name="ABMark" Height="6" Background="#99FFB300" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" Margin="0"/>
                         <Slider x:Name="Seek" Minimum="0" Maximum="1000" IsMoveToPointEnabled="True" Focusable="False" VerticalAlignment="Center"/>
                     </Grid>
-                    <TextBlock x:Name="TimeTotal" Grid.Column="2" Foreground="#AAB" Text="00:00" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="TimeTotal" Foreground="#AAB" Text="00:00" VerticalAlignment="Center" Margin="8,0,10,0"/>
+                        <Button x:Name="BtnCollapse" Style="{StaticResource Flat}" Content="&#x25BE;" FontSize="18" FontWeight="Bold" Padding="12,0" Height="30" MinWidth="44" Background="#6C63F2" Foreground="White" ToolTip="Hide the control buttons to give the video more room"/>
+                    </StackPanel>
                 </Grid>
-                <WrapPanel Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center">
+                <WrapPanel x:Name="CtrlRow1" Grid.Row="1" Margin="0,8,0,0" VerticalAlignment="Center">
                     <Button x:Name="BtnPrevFile" Style="{StaticResource Flat}" Content="&#x23EE;" ToolTip="Previous video (PageUp)"/>
                     <Button x:Name="BtnB30" Style="{StaticResource Flat}" Content="-30" ToolTip="Back 30 s (Ctrl+Left)"/>
                     <Button x:Name="BtnB10" Style="{StaticResource Flat}" Content="-10" ToolTip="Back 10 s (Shift+Left)"/>
@@ -64,7 +67,7 @@
                     <Button x:Name="BtnMute" Style="{StaticResource Flat}" Content="Vol" Margin="12,0,2,0" ToolTip="Mute (M)"/>
                     <Slider x:Name="Vol" Width="80" Minimum="0" Maximum="150" Value="80" Focusable="False" VerticalAlignment="Center" ToolTip="Volume (Up / Down / mouse wheel)"/>
                 </WrapPanel>
-                <WrapPanel Grid.Row="2" Margin="0,8,0,0" VerticalAlignment="Center">
+                <WrapPanel x:Name="CtrlRow2" Grid.Row="2" Margin="0,8,0,0" VerticalAlignment="Center">
                     <Button x:Name="BtnOpen" Style="{StaticResource Flat}" Content="Open" ToolTip="Open a video (Ctrl+O) - or drag and drop files here"/>
                     <Button x:Name="BtnRecent" Style="{StaticResource Flat}" Content="&#x25BE;" Padding="6,5" ToolTip="Recent files"/>
                     <TextBlock Foreground="#AAB" Text="Audio" VerticalAlignment="Center" Margin="10,0,4,0"/>
