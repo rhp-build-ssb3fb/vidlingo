@@ -153,6 +153,7 @@ namespace VidLingo
                     case Key.Right: SeekRel(30); return true;
                     case Key.O: OpenDialog(); return true;
                     case Key.G: GoToTimeDialog(); return true;
+                    case Key.L: ToggleListeningMode(); return true;
                     case Key.C: CopyLine(); return true;
                     case Key.PageUp: if (_mp != null) { _mp.PreviousChapter(); Toast("Previous chapter", 1000); } return true;
                     case Key.PageDown: if (_mp != null) { _mp.NextChapter(); Toast("Next chapter", 1000); } return true;
@@ -205,6 +206,9 @@ namespace VidLingo
                 case Key.PageUp: PlayAt(_plIdx - 1); return true;
                 case Key.PageDown: PlayAt(_plIdx + 1); return true;
                 case Key.Tab: ToggleSide(); return true;
+                case Key.F2: ToggleBookmark(); return true;
+                case Key.F3: JumpBookmark(1); return true;
+                case Key.F4: JumpBookmark(-1); return true;
                 case Key.F1: ShowShortcuts(); return true;
                 case Key.OemQuestion: ShowShortcuts(); return true;
             }
@@ -748,6 +752,11 @@ namespace VidLingo
             cm.Items.Add(Mi("Screenshot", Screenshot, null, "S"));
             cm.Items.Add(Mi("Copy current frame to clipboard", CopyFrameToClipboard));
             cm.Items.Add(Mi("Chapters", ShowChapters));
+            cm.Items.Add(Mi("Bookmark this line", ToggleBookmark, null, "F2"));
+            cm.Items.Add(Mi("Next bookmark", () => JumpBookmark(1), null, "F3"));
+            cm.Items.Add(Mi("Previous bookmark", () => JumpBookmark(-1), null, "F4"));
+            cm.Items.Add(Mi("Listening mode (hide English, keep Arabic)", ToggleListeningMode, _listenMode, "Ctrl+L"));
+            cm.Items.Add(Mi("Export bilingual subtitles (English + Arabic)...", ExportBilingualSrt));
             cm.Items.Add(Mi("Copy subtitle text", CopyLine, null, "Ctrl+C"));
             cm.Items.Add(Mi("Always on top", ToggleTopmost, Topmost, "T"));
             cm.Items.Add(new Separator());
@@ -772,6 +781,7 @@ namespace VidLingo
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Exact word timing for this video...", ComputeWordTiming));
             cm.Items.Add(Mi("Session today...", ShowSessionStats));
+            cm.Items.Add(Mi("Check for updates", CheckUpdateNow));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Open the video's folder", OpenVideoFolder));
             cm.Items.Add(Mi("Open log file", OpenLogFile));
