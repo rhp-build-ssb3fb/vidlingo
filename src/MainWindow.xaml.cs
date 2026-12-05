@@ -46,6 +46,7 @@ namespace VidLingo
         int _curEn = -2;
         string _curArText = "";
         bool _seeking, _audioFilled, _fullscreen, _loadingChoice;
+        double _lastTick;
         bool _pausedByPopup;
         CancellationTokenSource _loadCts;
         CancellationTokenSource _trCts;
@@ -58,6 +59,7 @@ namespace VidLingo
             Closing += (s, e) =>
             {
                 SaveResume(false);
+                SaveGeometry();
                 _set.FontSize = SubEn.FontSize; _set.AutoPause = ChkPause.IsChecked == true; _set.Volume = Vol.Value; _set.Save();
                 try { _mp?.Stop(); _mp?.Dispose(); _sfx?.Dispose(); _lib?.Dispose(); } catch { }
             };
@@ -120,6 +122,7 @@ namespace VidLingo
             };
             InitPanel();
             InitPlayer();
+            RestoreGeometry();
             _timer.Tick += (s, a) => Tick();
             _timer.Start();
             if (!string.IsNullOrEmpty(App.StartFile) && File.Exists(App.StartFile)) OpenFromUser(App.StartFile);
@@ -158,7 +161,13 @@ namespace VidLingo
                 _media = new Media(_lib, path, FromType.FromPath);
                 _mp.Play(_media);
                 _mp.Volume = (int)Vol.Value;
-                if (Math.Abs(_speed - 1.0) > 0.001) _mp.SetRate((float)_speed);
+                double want = 1.0;
+                if (_set.SpeedPerVideo != null && _set.SpeedPerVideo.TryGetValue(path.ToLowerInvariant(), out var sp0)) want = sp0;
+                _speed = want;
+                try { _mp.SetRate((float)want); } catch { }
+                int si = Array.FindIndex(Speeds, x => Math.Abs(x - want) < 0.001);
+                if (si >= 0) SpeedBox.SelectedIndex = si;
+                SessionCountVideo();
                 FillPlaylist();
                 Toast("Reading subtitle tracks...", 0);
                 try { _probe = await FF.Probe(path); }
@@ -205,6 +214,12 @@ namespace VidLingo
                 }
                 catch { }
             }
+            if (_mp.IsPlaying && _lastTick > 0)
+            {
+                double d = now - _lastTick;
+                if (d > 0 && d < 1.5) SessionAddSeconds(d);
+            }
+            _lastTick = now;
             UpdateSubtitle(now + _offset);
             Karaoke(now + _offset);
             TickExtra(now);
