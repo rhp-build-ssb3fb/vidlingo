@@ -244,17 +244,38 @@ namespace VidLingo
                     }
                     finally { try { File.Delete(tmp); } catch { } }
                 }
-                if (cues == null || cues.Count == 0)
+                // A subtitle track that carries no text is the same as having no subtitles.
+                if (cues != null) cues = cues.Where(c => !string.IsNullOrWhiteSpace(c.Text)).ToList();
+                string ocrError = null;
+                if ((cues == null || cues.Count == 0) && probe.Width > 0 && probe.Height > 0)
                 {
                     var img = probe.Subs.FirstOrDefault(s => s.IsImage) ?? new StreamInfo { Width = probe.Width, Height = probe.Height };
-                    cues = Task.Run(() => SubOcr.Run(path, img, probe, "en", null, CancellationToken.None)).GetAwaiter().GetResult();
-                    if (cues != null && cues.Count > 0) source = "the text on the picture";
+                    try
+                    {
+                        cues = Task.Run(() => SubOcr.Run(path, img, probe, "en", null, CancellationToken.None)).GetAwaiter().GetResult();
+                        if (cues != null && cues.Count > 0) source = "the text on the picture";
+                    }
+                    catch (Exception ocrEx) { ocrError = ocrEx.Message; cues = null; }
                 }
                 if (cues == null || cues.Count == 0)
                 {
                     Blocks.Clear(); list.Items.Clear(); keys.Children.Clear();
-                    ShowMessage("This video has no subtitle track and no readable text on the picture, so there is nothing to learn from it yet.\nلا يحتوي هذا الملف على ترجمة ولا نص مقروء على الصورة.");
-                    status.Text = "no subtitles in this file";
+                    if (probe.Width <= 0 || probe.Height <= 0)
+                    {
+                        // An audio-only file opens fine; saying "could not open" would be a lie.
+                        ShowMessage("This file has no picture, so there is nothing to watch or read.\nلا يحتوي هذا الملف على صورة، فلا يوجد ما يُشاهد أو يُقرأ.");
+                        status.Text = "no picture in this file";
+                    }
+                    else if (ocrError != null)
+                    {
+                        ShowMessage("Could not read the text on the picture: " + ocrError + "\nتعذر قراءة النص من الصورة.");
+                        status.Text = "could not read the text on the picture";
+                    }
+                    else
+                    {
+                        ShowMessage("This video has no subtitle track and no readable text on the picture, so there is nothing to learn from it yet.\nلا يحتوي هذا الملف على ترجمة ولا نص مقروء على الصورة.");
+                        status.Text = "no subtitles in this file";
+                    }
                     return;
                 }
                 var ls = cues.Where(c => !string.IsNullOrWhiteSpace(c.Text)).Select(c => c.Text.Replace("\r", " ").Replace("\n", " ")).ToList();
