@@ -386,6 +386,31 @@ namespace VidLingo
                 }
             });
 
+            Check("learn: a key word is glossed in the sense the sentence uses", () =>
+            {
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                try
+                {
+                    f.LoadText("Our garden needs water every morning.\nThe soil dries quickly when the wind is strong.\nWe planted seeds near the wall.", "notes.txt");
+                    string s1 = "Our garden needs water every morning.";
+                    string s2 = "The soil dries quickly when the wind is strong.";
+                    string needsPos = LearnForm.PosIn("needs", s1);
+                    string morningPos = LearnForm.PosIn("morning", s1);
+                    string driesPos = LearnForm.PosIn("dries", s2);
+                    var needsAr = f.Gloss("needs", s1);
+                    var morningAr = f.Gloss("morning", s1);
+                    var driesAr = f.Gloss("dries", s2);
+                    Lines.Add("      needs (" + needsPos + ") -> " + needsAr + " ; dries (" + driesPos + ") -> " + driesAr + " ; morning (" + morningPos + ") -> " + morningAr);
+                    Require(needsPos == "verb", "needs read as '" + needsPos + "'");
+                    Require(morningPos == "noun", "morning read as '" + morningPos + "'");
+                    Require(needsAr.Length > 0, "no gloss for needs");
+                    Require(!needsAr.Contains("،"), "the gloss for needs is still a list of senses: " + needsAr);
+                    Require(needsAr.StartsWith("ي") || needsAr.StartsWith("ت") || needsAr.StartsWith("ن") || needsAr.StartsWith("أ"),
+                        "the gloss for needs is not a verb form: " + needsAr);
+                }
+                finally { try { f.Close(); } catch { } }
+            });
+
             // These two gather evidence about the video output. A negative result means "not proven on
             // this machine", not "the app is broken", so they report SKIP with the detail rather than FAIL.
             Check("learn: video frames reach a video output (scene filter)", () =>
