@@ -31,6 +31,9 @@ namespace VidLingo
         public string LessonName = "";
         public bool VideoMode { get; private set; }
 
+        /// <summary>The line under the lesson title, so a test can read what the app told the user.</summary>
+        public string StatusLine { get { return status.Text; } }
+
         readonly DictDb dict;
         readonly ListBox list = new ListBox();
         readonly StackPanel lines = new StackPanel();
