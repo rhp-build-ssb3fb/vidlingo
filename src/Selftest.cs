@@ -405,6 +405,11 @@ namespace VidLingo
                     var harvestAr = f.Gloss("harvest", s3);
                     Lines.Add("      needs (" + needsPos + ") -> " + needsAr + " ; dries (" + driesPos + ") -> " + driesAr + " ; harvest (" + harvestPos + ") -> " + harvestAr + " ; morning (" + morningPos + ") -> " + morningAr);
                     Require(harvestPos == "verb", "harvest read as '" + harvestPos + "'");
+                    foreach (var w in new[] { "needs", "dries", "harvest" })
+                    {
+                        var forms = f.ArabicForms(w, "verb");
+                        Lines.Add("      " + w + " verb entries in the dictionary: " + (forms.Count == 0 ? "(none)" : string.Join(" / ", forms)));
+                    }
                     Require(needsPos == "verb", "needs read as '" + needsPos + "'");
                     Require(morningPos == "noun", "morning read as '" + morningPos + "'");
                     Require(needsAr.Length > 0, "no gloss for needs");
@@ -421,7 +426,7 @@ namespace VidLingo
                 string dir = Path.Combine("out", "render", "fixtures");
                 if (!Directory.Exists(dir)) throw new SkipException("no fixtures folder at " + Path.GetFullPath(dir));
                 var seen = new List<string>();
-                foreach (var name in new[] { "no-sub.mp4", "audio-only.m4a", "empty-cues.mp4" })
+                foreach (var name in new[] { "no-sub.mp4", "audio-only.wav", "empty-cues.mp4" })
                 {
                     string f = Path.Combine(dir, name);
                     if (!File.Exists(f)) { seen.Add(name + ": missing"); continue; }
