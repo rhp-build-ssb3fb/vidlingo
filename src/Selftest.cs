@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -286,6 +288,100 @@ namespace VidLingo
                 throw new SkipException("chapters come from libVLC at playback time (MediaPlayer.ChapterCount); there is no file parser to test headlessly");
             });
 
+            Check("learn: a plain text file becomes a lesson with key words, a pronunciation and an example", () =>
+            {
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                try
+                {
+                    f.LoadText("Our garden needs water every morning.\nThe soil dries quickly when the wind is strong.\nWe planted seeds near the wall.", "notes.txt");
+                    RequireEq(f.Blocks.Count, 3, "lines turned into blocks");
+                    var kw = f.RankKeyWords();
+                    Require(kw.Count > 0, "no key words came out of a text file");
+                    Require(kw.Any(k => k.Key == "garden"), "garden is missing from the key words: " + string.Join(", ", kw.Select(k => k.Key)));
+                    var eg = f.ExampleFor("garden");
+                    Require(eg.Length > 0 && eg.Contains("garden"), "the key word has no example sentence");
+                    var ipa = f.Pronunciation("water");
+                    Require(ipa.Length > 0 && ipa.StartsWith("/") && ipa.EndsWith("/"), "no pronunciation for water, got '" + ipa + "'");
+                    Lines.Add("      key words " + kw.Count + ", water reads " + ipa + " and the example for garden is \"" + eg + "\"");
+                }
+                finally { try { f.Close(); } catch { } }
+            });
+
+            Check("learn: a PDF becomes a lesson", () =>
+            {
+                string pdf = Path.Combine(_dir, "sample.pdf");
+                WriteSamplePdf(pdf);
+                var lines = PdfText.Extract(pdf);
+                Require(lines.Count >= 2, "only " + lines.Count + " lines came out of the PDF");
+                Require(lines.Any(l => l.Contains("garden needs water")), "the first sentence is missing: " + string.Join(" | ", lines));
+                Require(lines.Any(l => l.Contains("soil dries")), "the second sentence is missing: " + string.Join(" | ", lines));
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                try
+                {
+                    f.LoadFile(pdf);
+                    Require(f.Blocks.Count >= 2, "the PDF did not become blocks, got " + f.Blocks.Count);
+                    Lines.Add("      PDF gave " + lines.Count + " lines and " + f.Blocks.Count + " blocks");
+                }
+                finally { try { f.Close(); } catch { } }
+            });
+
+            Check("export: an Anki deck opens and holds the word, its Arabic and its example", () =>
+            {
+                string apkg = Path.Combine(_dir, "deck.apkg");
+                var items = new List<VocabItem>
+                {
+                    new VocabItem { Word = "garden", Ipa = "/ˈɡɑːdn/", Ar = "حديقة", ExampleEn = "Our garden needs water.", Source = "lesson-sample" },
+                    new VocabItem { Word = "soil", Ipa = "/sɔɪl/", Ar = "تربة", ExampleEn = "The soil dries quickly." },
+                    new VocabItem { Word = "seed", Ar = "بذرة" }
+                };
+                Exporter.Apkg(items, apkg, "VidLingo test");
+                Require(File.Exists(apkg) && new FileInfo(apkg).Length > 500, "the deck file was not written");
+                string db = Path.Combine(_dir, "deck.anki2");
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(apkg))
+                {
+                    var e = zip.GetEntry("collection.anki2");
+                    Require(e != null, "the deck has no collection inside");
+                    using (var es = e.Open())
+                    using (var fs = File.Create(db)) es.CopyTo(fs);
+                }
+                using (var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + db + ";Pooling=False"))
+                {
+                    c.Open();
+                    using var cmd = c.CreateCommand();
+                    cmd.CommandText = "select count(*) from notes";
+                    RequireEq(Convert.ToInt32(cmd.ExecuteScalar()), 3, "notes in the deck");
+                    cmd.CommandText = "select flds from notes where flds like '%garden%'";
+                    var flds = cmd.ExecuteScalar() as string;
+                    Require(flds != null, "the garden note is missing");
+                    Require(flds.Contains("حديقة"), "the note does not carry the Arabic: " + flds);
+                    Require(flds.Contains("Our garden needs water."), "the note does not carry the example: " + flds);
+                }
+            });
+
+            Check("learn: a video decodes frames with no window (decode proof, not proof of the picture on screen)", () =>
+            {
+                string video = Environment.GetEnvironmentVariable("VIDLINGO_SAMPLE_VIDEO");
+                if (string.IsNullOrEmpty(video)) video = Path.Combine("out", "render", "lesson-sample.mp4");
+                if (!File.Exists(video)) throw new SkipException("no sample video at " + Path.GetFullPath(video));
+                using (var lib = new LibVLCSharp.Shared.LibVLC("--vout=dummy", "--aout=dummy", "--no-osd", "--quiet"))
+                using (var mp = new LibVLCSharp.Shared.MediaPlayer(lib))
+                using (var media = new LibVLCSharp.Shared.Media(lib, video, LibVLCSharp.Shared.FromType.FromPath))
+                {
+                    mp.Play(media);
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 20000 && mp.Time < 300) System.Threading.Thread.Sleep(100);
+                    long t = mp.Time;
+                    Require(mp.VideoTrackCount > 0, "the fixture has no video track");
+                    Require(t >= 300, "playback never advanced past " + t + " ms");
+                    string shot = Path.Combine(_dir, "decoded-frame.png");
+                    bool snapped = false;
+                    try { snapped = mp.TakeSnapshot(0, shot, 0, 0); } catch { }
+                    long size = snapped && File.Exists(shot) ? new FileInfo(shot).Length : 0;
+                    Lines.Add("      position " + t + " ms of " + media.Duration + " ms; snapshot " + (snapped ? size + " bytes" : "not taken"));
+                    Require(t >= 300, "no decoded position");
+                }
+            });
+
             Lines.Add("");
             Lines.Add(_fail == 0 ? "RESULT: PASS (no failures)" : "RESULT: FAIL (" + _fail + " failing)");
             try
@@ -303,7 +399,35 @@ namespace VidLingo
         /// Offscreen render of the real window at two widths, so the icons and the narrow layout can be
         /// looked at without a desktop. Writes PNGs into outDir and returns 0.
         /// </summary>
-        public static int Render(string outDir)
+        /// <summary>A one-page PDF written by hand, so the PDF check needs no fixture file and no third-party text.</summary>
+    static void WriteSamplePdf(string path)
+    {
+        string content = "BT /F1 14 Tf 72 720 Td (Our garden needs water every morning.) Tj 0 -20 Td (The soil dries quickly when the wind is strong.) Tj ET";
+        var objs = new[]
+        {
+            "<</Type/Catalog/Pages 2 0 R>>",
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>",
+            "<</Length " + content.Length + ">>\nstream\n" + content + "\nendstream",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"
+        };
+        var ms = new MemoryStream();
+        void W(string s) { var b = Encoding.ASCII.GetBytes(s); ms.Write(b, 0, b.Length); }
+        W("%PDF-1.4\n");
+        var offsets = new List<long>();
+        for (int i = 0; i < objs.Length; i++)
+        {
+            offsets.Add(ms.Length);
+            W((i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n");
+        }
+        long xref = ms.Length;
+        W("xref\n0 " + (objs.Length + 1) + "\n0000000000 65535 f \n");
+        foreach (var o in offsets) W(o.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n \n");
+        W("trailer\n<</Size " + (objs.Length + 1) + "/Root 1 0 R>>\nstartxref\n" + xref + "\n%%EOF\n");
+        File.WriteAllBytes(path, ms.ToArray());
+    }
+
+    public static int Render(string outDir)
         {
             Directory.CreateDirectory(outDir);
             int failures = 0;
@@ -312,6 +436,7 @@ namespace VidLingo
             failures += Shot(outDir, 980.0, "water");
             failures += ShotLearn(outDir);
             failures += ShotLearnVideo(outDir);
+            failures += ShotLearnPdf(outDir);
             return failures == 0 ? 0 : 1;
         }
 
@@ -376,6 +501,49 @@ Water the garden slowly so the soil can drink.
         /// The Learn screen with a real video file: the app reads the text out of the file itself,
         /// translates it, ranks the key words, and plays the video with the current line selected.
         /// </summary>
+        static int ShotLearnPdf(string outDir)
+        {
+            try
+            {
+                string pdf = Path.Combine(outDir, "lesson-sample.pdf");
+                WriteSamplePdf(pdf);
+                var f = new LearnForm(new DictDb(AppPaths.DictDb));
+                f.Width = 1280; f.Height = 820;
+                f.WindowStartupLocation = WindowStartupLocation.Manual;
+                f.Left = -10000; f.Top = -10000;
+                f.ShowInTaskbar = false;
+                f.Show();
+                f.LoadFile(pdf);
+                if (f.Blocks.Count == 0)
+                {
+                    Console.WriteLine("FAIL learn pdf: no lines came out of the PDF");
+                    f.Close();
+                    return 1;
+                }
+                f.TranslateAllSync();
+                f.Select(0);
+                f.UpdateLayout();
+                var root = (FrameworkElement)f.Content;
+                root.Measure(new Size(1280, 820));
+                root.Arrange(new Rect(0, 0, 1280, 820));
+                root.UpdateLayout();
+                var bmp = new RenderTargetBitmap(1280, 820, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                string path = Path.Combine(outDir, "learn-pdf-1280.png");
+                using (var fs = File.Create(path)) enc.Save(fs);
+                Console.WriteLine("PASS learn pdf: " + f.Blocks.Count + " lines, key words " + f.RankKeyWords().Count + ", rendered " + path);
+                f.Close();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("FAIL learn pdf: " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
+        }
+
         static int ShotLearnVideo(string outDir)
         {
             string video = Path.Combine(outDir, "lesson-sample.mp4");
