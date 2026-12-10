@@ -150,7 +150,7 @@ namespace VidLingo
             lines.Children.Clear();
             lines.Children.Add(new TextBlock
             {
-                Text = "Open a video, a text file (.txt) or a subtitle file (.srt, .vtt, .ass) to turn it into a lesson.\nA video gives up its text from its subtitle track, or from the words on the picture.\nافتح ملف فيديو أو نص أو ترجمة لتحويله إلى درس.",
+                Text = "Open a video, a text file (.txt), a PDF or a subtitle file (.srt, .vtt, .ass) to turn it into a lesson.\nA video gives up its text from its subtitle track, or from the words on the picture.\nافتح ملف فيديو أو نص أو بي دي إف أو ترجمة لتحويله إلى درس.",
                 Foreground = Dim, FontSize = 15, TextWrapping = TextWrapping.Wrap, LineHeight = 26
             });
         }
@@ -159,7 +159,7 @@ namespace VidLingo
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Video, text and subtitles (*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.srt;*.vtt;*.ass;*.ssa|Video (*.mp4;*.mkv;*.avi;*.mov;*.webm)|*.mp4;*.mkv;*.avi;*.mov;*.webm|Text and subtitles (*.txt;*.srt;*.vtt;*.ass;*.ssa)|*.txt;*.srt;*.vtt;*.ass;*.ssa|All files (*.*)|*.*",
+                Filter = "Video, text, PDF and subtitles (*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.pdf;*.srt;*.vtt;*.ass;*.ssa)|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v;*.wmv;*.ts;*.mp3;*.m4a;*.wav;*.txt;*.srt;*.vtt;*.ass;*.ssa|Video (*.mp4;*.mkv;*.avi;*.mov;*.webm)|*.mp4;*.mkv;*.avi;*.mov;*.webm|Text, PDF and subtitles (*.txt;*.pdf;*.srt;*.vtt;*.ass;*.ssa)|*.txt;*.pdf;*.srt;*.vtt;*.ass;*.ssa|All files (*.*)|*.*",
                 Title = "Open a video, a text or a subtitle file"
             };
             if (dlg.ShowDialog(this) == true) LoadFile(dlg.FileName);
@@ -170,6 +170,20 @@ namespace VidLingo
             string ext = Path.GetExtension(path).ToLowerInvariant();
             LessonName = Path.GetFileName(path);
             if (IsVideoExt(ext)) { LoadVideo(path); return; }
+            if (ext == ".pdf")
+            {
+                List<string> pdfLines;
+                try { pdfLines = PdfText.Extract(path); }
+                catch (Exception ex) { ShowMessage("This PDF could not be read: " + ex.Message); return; }
+                if (pdfLines.Count == 0)
+                {
+                    ShowMessage("This PDF has no text in it. A scanned page is a picture, so there are no lines to teach.");
+                    return;
+                }
+                Build(pdfLines, null);
+                Finish();
+                return;
+            }
             if (ext == ".srt" || ext == ".vtt" || ext == ".ass" || ext == ".ssa")
             {
                 var cues = Srt.ParseFile(path);
@@ -500,6 +514,35 @@ namespace VidLingo
             return "";
         }
 
+        /// <summary>The dictionary's IPA for a word, or for its base form, wrapped in slashes. Empty when the data has none.</summary>
+        public string Pronunciation(string w)
+        {
+            var ipa = IpaOne(w);
+            if (ipa.Length == 0) foreach (var b in Bases(w)) { ipa = IpaOne(b); if (ipa.Length > 0) break; }
+            return ipa.Length == 0 ? "" : "/" + ipa.Trim('/') + "/";
+        }
+
+        string IpaOne(string w)
+        {
+            try
+            {
+                if (dict == null || string.IsNullOrEmpty(w)) return "";
+                var r = dict.Lookup(w);
+                if (r == null || !r.Found) return "";
+                return (r.Ipa ?? "").Trim();
+            }
+            catch { return ""; }
+        }
+
+        /// <summary>The lesson line a word came from, so its card can show it in context.</summary>
+        public string ExampleFor(string w)
+        {
+            foreach (var b in Blocks)
+                foreach (var x in Words(b.En))
+                    if (string.Equals(x, w, StringComparison.OrdinalIgnoreCase)) return b.En.Trim();
+            return "";
+        }
+
         string GlossOne(string w)
         {
             try
@@ -585,6 +628,17 @@ namespace VidLingo
                     Foreground = ar.Length > 0 ? Gold : Dim, FontSize = 14, FlowDirection = FlowDirection.RightToLeft,
                     TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap
                 });
+                var ipa = Pronunciation(kv.Key);
+                if (ipa.Length > 0)
+                    sp.Children.Add(new TextBlock { Text = ipa, Foreground = Dim, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) });
+                var eg = ExampleFor(kv.Key);
+                if (eg.Length > 0)
+                    sp.Children.Add(new TextBlock
+                    {
+                        Text = eg, Foreground = Dim, FontSize = 11, FontStyle = FontStyles.Italic,
+                        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0),
+                        FlowDirection = FlowDirection.LeftToRight
+                    });
                 row.Child = sp;
                 row.Cursor = System.Windows.Input.Cursors.Hand;
                 row.ToolTip = "Look up " + kv.Key;
