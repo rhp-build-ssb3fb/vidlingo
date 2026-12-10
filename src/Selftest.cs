@@ -426,6 +426,12 @@ namespace VidLingo
                 string dir = Path.Combine("out", "render", "fixtures");
                 if (!Directory.Exists(dir)) throw new SkipException("no fixtures folder at " + Path.GetFullPath(dir));
                 var seen = new List<string>();
+                var expected = new Dictionary<string, string>
+                {
+                    { "no-sub.mp4", "no subtitles in this file" },
+                    { "audio-only.wav", "no picture in this file" },
+                    { "empty-cues.mp4", "no subtitles in this file" }
+                };
                 foreach (var name in new[] { "no-sub.mp4", "audio-only.wav", "empty-cues.mp4" })
                 {
                     string f = Path.Combine(dir, name);
@@ -436,6 +442,8 @@ namespace VidLingo
                         form.LoadFile(f);
                         seen.Add(name + ": " + form.Blocks.Count + " blocks, status \"" + form.StatusLine + "\"");
                         Require(form.Blocks.Count == 0, name + " produced " + form.Blocks.Count + " blocks with nothing to read");
+                        Require(form.StatusLine != "could not open the file", name + " was called unopenable, so either the fixture or its message is wrong");
+                        RequireEq(form.StatusLine, expected[name], name + " says the right thing");
                     }
                     finally { try { form.Close(); } catch { } }
                 }
