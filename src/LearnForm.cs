@@ -478,7 +478,7 @@ namespace VidLingo
                     var chip = new Border { Background = Panel, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6) };
                     var sp = new StackPanel { Orientation = Orientation.Horizontal };
                     sp.Children.Add(new TextBlock { Text = w, Foreground = Text, FontSize = 13 });
-                    var ar = Gloss(w);
+                    var ar = Gloss(w, b.En);
                     if (ar.Length > 0) sp.Children.Add(new TextBlock { Text = ar, Foreground = Dim, FontSize = 12, FlowDirection = FlowDirection.RightToLeft, Margin = new Thickness(7, 0, 0, 0) });
                     chip.Child = sp;
                     chip.Cursor = System.Windows.Input.Cursors.Hand;
@@ -501,18 +501,53 @@ namespace VidLingo
             catch { }
         }
 
-        string Gloss(string w)
+        static readonly HashSet<string> Determiners = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "the","a","an","this","that","these","those","my","our","your","his","her","its","their","some","any","every","no","each" };
+
+        static readonly HashSet<string> Modals = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "will","can","could","should","would","must","may","might","shall","do","does","did","not","don't","doesn't","didn't","cannot" };
+
+        /// <summary>
+        /// The part of speech a word carries in one sentence, from the words around it. It answers
+        /// noun or verb where the sentence is clear and gives no opinion otherwise.
+        /// </summary>
+        public static string PosIn(string word, string sentence)
         {
-            var ar = GlossOne(w);
-            if (ar.Length > 0) return ar;
-            // planted and needs are not headwords; their base is what the dictionary has.
-            foreach (var b in Bases(w))
-            {
-                ar = GlossOne(b);
-                if (ar.Length > 0) return ar;
-            }
+            if (string.IsNullOrEmpty(word) || string.IsNullOrEmpty(sentence)) return "";
+            var toks = new List<string>();
+            foreach (Match m in Regex.Matches(sentence, @"[A-Za-z][A-Za-z'\-]*")) toks.Add(m.Value.ToLowerInvariant());
+            int i = toks.IndexOf(word.ToLowerInvariant());
+            if (i < 0) return "";
+            string prev = i > 0 ? toks[i - 1] : "";
+            string w = word.ToLowerInvariant();
+            if (prev == "to" || Modals.Contains(prev)) return "verb";
+            if (Determiners.Contains(prev)) return "noun";
+            if (w.EndsWith("ing") || w.EndsWith("ed")) return "verb";
+            if (w.EndsWith("ly") && w.Length > 4) return "adv";
+            if (w.EndsWith("s") && !w.EndsWith("ss") && w.Length > 2) return "verb";
             return "";
         }
+
+        /// <summary>The Arabic for a word as one sentence uses it: that sense only, never the whole entry.</summary>
+        public string Gloss(string w, string sentence)
+        {
+            var pos = PosIn(w, sentence);
+            var ar = GlossOne(w, pos);
+            if (ar.Length == 0) ar = GlossOne(w, "");
+            if (ar.Length == 0)
+            {
+                // planted and needs are not headwords; their base is what the dictionary has.
+                foreach (var b in Bases(w))
+                {
+                    ar = GlossOne(b, pos);
+                    if (ar.Length == 0) ar = GlossOne(b, "");
+                    if (ar.Length > 0) break;
+                }
+            }
+            return ar;
+        }
+
+        string Gloss(string w) { return Gloss(w, ""); }
 
         /// <summary>The dictionary's IPA for a word, or for its base form, wrapped in slashes. Empty when the data has none.</summary>
         public string Pronunciation(string w)
@@ -543,14 +578,19 @@ namespace VidLingo
             return "";
         }
 
-        string GlossOne(string w)
+        string GlossOne(string w, string pos)
         {
             try
             {
                 if (dict == null || string.IsNullOrEmpty(w)) return "";
                 var r = dict.Lookup(w);
                 if (r == null || !r.Found) return "";
-                return r.ArabicSummary(2);
+                if (!string.IsNullOrEmpty(pos))
+                {
+                    var one = r.ArabicFor(pos);
+                    if (one.Length > 0) return one;
+                }
+                return r.ArabicSummary(1);
             }
             catch { return ""; }
         }
@@ -621,7 +661,7 @@ namespace VidLingo
                     Child = new TextBlock { Text = "x" + kv.Value, Foreground = Brushes.White, FontSize = 11 }
                 });
                 sp.Children.Add(top);
-                var ar = Gloss(kv.Key);
+                var ar = Gloss(kv.Key, ExampleFor(kv.Key));
                 sp.Children.Add(new TextBlock
                 {
                     Text = ar.Length > 0 ? ar : "-",
