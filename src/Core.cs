@@ -254,6 +254,29 @@ namespace VidLingo
                     if (!l.Contains(a)) l.Add(a);
             return string.Join("، ", l.Take(max));
         }
+        /// <summary>The first Arabic for one part of speech, so a sentence gets the sense it uses.</summary>
+        public string ArabicFor(string pos)
+        {
+            if (string.IsNullOrEmpty(pos)) return "";
+            foreach (var b in Blocks)
+                if (PosMatches(b.Pos, pos) && b.Ar.Count > 0) return b.Ar[0];
+            return "";
+        }
+
+        public static bool PosMatches(string dictPos, string wanted)
+        {
+            var p = (dictPos ?? "").Trim().ToLowerInvariant();
+            if (p.Length == 0) return false;
+            var w = (wanted ?? "").Trim().ToLowerInvariant();
+            if (w.Length == 0) return false;
+            if (p == w) return true;
+            if (w == "verb") return p.StartsWith("v") || p.Contains("verb");
+            if (w == "noun") return p.StartsWith("n") || p.Contains("noun");
+            if (w == "adj") return p.StartsWith("a") || p.StartsWith("j") || p.Contains("adj");
+            if (w == "adv") return p.StartsWith("r") || p.Contains("adv");
+            return false;
+        }
+
         public string FirstGloss()
         {
             foreach (var b in Blocks) if (b.Glosses.Count > 0) return b.Glosses[0];
