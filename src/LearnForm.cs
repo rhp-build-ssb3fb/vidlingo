@@ -531,6 +531,24 @@ namespace VidLingo
             return "";
         }
 
+        /// <summary>Every Arabic the dictionary holds for one part of speech, in its own order.</summary>
+        public List<string> ArabicForms(string w, string pos)
+        {
+            var list = new List<string>();
+            try
+            {
+                if (dict == null || string.IsNullOrEmpty(w)) return list;
+                var r = dict.Lookup(w);
+                if (r == null || !r.Found) return list;
+                foreach (var b in r.Blocks)
+                    if (DictResult.PosMatches(b.Pos, pos))
+                        foreach (var a in b.Ar)
+                            if (!list.Contains(a)) list.Add(a);
+            }
+            catch { }
+            return list;
+        }
+
         /// <summary>The Arabic for a word as one sentence uses it: that sense only, never the whole entry.</summary>
         public string Gloss(string w, string sentence)
         {
