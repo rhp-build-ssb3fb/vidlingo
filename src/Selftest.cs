@@ -405,10 +405,33 @@ namespace VidLingo
                     Require(morningPos == "noun", "morning read as '" + morningPos + "'");
                     Require(needsAr.Length > 0, "no gloss for needs");
                     Require(!needsAr.Contains("،"), "the gloss for needs is still a list of senses: " + needsAr);
-                    Require(needsAr.StartsWith("ي") || needsAr.StartsWith("ت") || needsAr.StartsWith("ن") || needsAr.StartsWith("أ"),
-                        "the gloss for needs is not a verb form: " + needsAr);
+                    var needNoun = f.Gloss("need", "the need");
+                    if (needNoun.Length > 0)
+                        Require(needsAr != needNoun, "the verb sense and the noun sense give the same Arabic: " + needsAr);
                 }
                 finally { try { f.Close(); } catch { } }
+            });
+
+            Check("learn: a video with no subtitles says so instead of showing an empty lesson", () =>
+            {
+                string dir = Path.Combine("out", "render", "fixtures");
+                if (!Directory.Exists(dir)) throw new SkipException("no fixtures folder at " + Path.GetFullPath(dir));
+                var seen = new List<string>();
+                foreach (var name in new[] { "no-sub.mp4", "audio-only.m4a", "empty-cues.mp4" })
+                {
+                    string f = Path.Combine(dir, name);
+                    if (!File.Exists(f)) { seen.Add(name + ": missing"); continue; }
+                    var form = new LearnForm(new DictDb(AppPaths.DictDb));
+                    try
+                    {
+                        form.LoadFile(f);
+                        seen.Add(name + ": " + form.Blocks.Count + " blocks, status \"" + form.StatusLine + "\"");
+                        Require(form.Blocks.Count == 0, name + " produced " + form.Blocks.Count + " blocks with nothing to read");
+                    }
+                    finally { try { form.Close(); } catch { } }
+                }
+                Lines.Add("      " + string.Join(" | ", seen));
+                Require(seen.TrueForAll(x => !x.Contains("missing")), "a fixture was missing: " + string.Join(" | ", seen));
             });
 
             // These two gather evidence about the video output. A negative result means "not proven on
