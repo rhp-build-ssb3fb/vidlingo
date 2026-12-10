@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Threading;
 
 namespace VidLingo
 {
@@ -449,6 +450,53 @@ namespace VidLingo
                 }
                 Lines.Add("      " + string.Join(" | ", seen));
                 Require(seen.TrueForAll(x => !x.Contains("missing")), "a fixture was missing: " + string.Join(" | ", seen));
+            });
+
+            Check("learn: the OCR engine reads a still frame the way the video path feeds it", () =>
+            {
+                if (SubOcr.CreateEngine("en") == null)
+                    throw new SkipException("no Windows OCR language pack on this machine, so the engine cannot be exercised here");
+                // White text on black, then the same negate the ffmpeg graph does: what the engine
+                // is handed in the video path. GDI-free: WPF draws it, so no font file is needed.
+                const int W = 900, H = 140;
+                var visual = new DrawingVisual();
+                using (var dc = visual.RenderOpen())
+                {
+                    dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, W, H));
+                    var ft = new FormattedText("The soil dries quickly when the wind is strong",
+                        CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                        new Typeface("Segoe UI"), 34, Brushes.White, 1.0);
+                    dc.DrawText(ft, new Point(20, 40));
+                }
+                var rtb = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(visual);
+                int stride = W * 4;
+                var px = new byte[stride * H];
+                rtb.CopyPixels(px, stride, 0);
+                var gray = new byte[W * H];
+                for (int i = 0; i < W * H; i++)
+                {
+                    int o = i * 4;
+                    int lum = (px[o] * 114 + px[o + 1] * 587 + px[o + 2] * 299) / 1000;   // BGRA
+                    gray[i] = (byte)(255 - lum);
+                }
+                string txt = SubOcr.OcrStill(gray, W, H, "en");
+                Lines.Add("      OCR read: \"" + txt + "\"");
+                string low = txt.ToLowerInvariant();
+                Require(low.Contains("soil"), "the OCR did not read the word soil: " + txt);
+                Require(low.Contains("wind"), "the OCR did not read the word wind: " + txt);
+            });
+
+            Check("learn: the subtitle frame pipe delivers frames to the OCR reader", () =>
+            {
+                string dir = Path.Combine("out", "render", "fixtures");
+                string video = Path.Combine(dir, "no-sub.mp4");
+                if (!File.Exists(video)) throw new SkipException("no fixture at " + Path.GetFullPath(video));
+                var probe = FF.Probe(video).GetAwaiter().GetResult();
+                var s = new StreamInfo { Index = 0, Width = probe.Width, Height = probe.Height };
+                int frames = SubOcr.CountFrames(video, s, probe, CancellationToken.None);
+                Lines.Add("      frame pipe delivered " + frames + " frames from " + Path.GetFileName(video) + " (2 s at 5 fps)");
+                Require(frames >= 8 && frames <= 12, "the frame pipe delivered " + frames + " frames for a 2 second clip at 5 fps");
             });
 
             // These two gather evidence about the video output. A negative result means "not proven on
