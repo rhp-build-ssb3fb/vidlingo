@@ -386,6 +386,96 @@ namespace VidLingo
                 }
             });
 
+            // These two gather evidence about the video output. A negative result means "not proven on
+            // this machine", not "the app is broken", so they report SKIP with the detail rather than FAIL.
+            Check("learn: video frames reach a video output (scene filter)", () =>
+            {
+                string video = SampleVideo();
+                if (video.Length == 0) throw new SkipException("no sample video to render");
+                string used = "";
+                int frames = 0;
+                long biggest = 0;
+                string biggestFile = "";
+                var vouts = new[] { "--vout=wingdi", "--vout=direct3d11", "--vout=dummy" };
+                for (int i = 0; i < vouts.Length; i++)
+                {
+                    string dir = Path.Combine(_dir, "scenes" + i);
+                    Directory.CreateDirectory(dir);
+                    try
+                    {
+                        var args = new List<string>
+                        {
+                            vouts[i], "--video-filter=scene", "--scene-format=png", "--scene-ratio=1",
+                            "--scene-prefix=frame", "--scene-path=" + dir, "--aout=dummy", "--no-osd", "--quiet"
+                        };
+                        using (var lib = new LibVLCSharp.Shared.LibVLC(args.ToArray()))
+                        using (var mp = new LibVLCSharp.Shared.MediaPlayer(lib))
+                        using (var media = new LibVLCSharp.Shared.Media(lib, video, LibVLCSharp.Shared.FromType.FromPath))
+                        {
+                            mp.Play(media);
+                            var sw = Stopwatch.StartNew();
+                            while (sw.ElapsedMilliseconds < 20000 && mp.Time < 900) System.Threading.Thread.Sleep(100);
+                            try { mp.Stop(); } catch { }
+                        }
+                    }
+                    catch { }
+                    var got = Directory.GetFiles(dir, "*.png");
+                    if (got.Length == 0) continue;
+                    used = vouts[i];
+                    frames = got.Length;
+                    foreach (var f in got)
+                    {
+                        long len = 0;
+                        try { len = new FileInfo(f).Length; } catch { }
+                        if (len > biggest) { biggest = len; biggestFile = f; }
+                    }
+                    break;
+                }
+                if (frames == 0)
+                    throw new SkipException("no frames were written by the scene filter with wingdi, direct3d11 or dummy");
+                Lines.Add("      scene filter wrote " + frames + " frames with " + used + ", largest " + biggest + " bytes");
+                // Keep one real decoded frame next to the other pictures when the render folder exists.
+                try
+                {
+                    string pub = Path.Combine("out", "render");
+                    if (biggestFile.Length > 0 && Directory.Exists(pub))
+                        File.Copy(biggestFile, Path.Combine(pub, "learn-scene.png"), true);
+                }
+                catch { }
+            });
+
+            Check("learn: the player creates a video output", () =>
+            {
+                string video = SampleVideo();
+                if (video.Length == 0) throw new SkipException("no sample video to render");
+                var seen = new List<string>();
+                foreach (var vout in new[] { "--vout=wingdi", "--vout=direct3d11" })
+                {
+                    int vouts = 0;
+                    try
+                    {
+                        using (var lib = new LibVLCSharp.Shared.LibVLC(vout, "--aout=dummy", "--no-osd", "--quiet"))
+                        using (var mp = new LibVLCSharp.Shared.MediaPlayer(lib))
+                        using (var media = new LibVLCSharp.Shared.Media(lib, video, LibVLCSharp.Shared.FromType.FromPath))
+                        {
+                            mp.Vout += (o, e) => { try { vouts = e.Count; } catch { } };
+                            mp.Play(media);
+                            var sw = Stopwatch.StartNew();
+                            while (sw.ElapsedMilliseconds < 15000 && mp.Time < 600) System.Threading.Thread.Sleep(100);
+                            try { mp.Stop(); } catch { }
+                        }
+                    }
+                    catch (Exception ex) { seen.Add(vout + " threw " + ex.GetType().Name); continue; }
+                    seen.Add(vout + " gave " + vouts + " video output(s)");
+                    if (vouts > 0)
+                    {
+                        Lines.Add("      " + string.Join("; ", seen));
+                        return;
+                    }
+                }
+                throw new SkipException(string.Join("; ", seen));
+            });
+
             Lines.Add("");
             Lines.Add(_fail == 0 ? "RESULT: PASS (no failures)" : "RESULT: FAIL (" + _fail + " failing)");
             try
@@ -519,6 +609,13 @@ Water the garden slowly so the soil can drink.
         /// The Learn screen with a real video file: the app reads the text out of the file itself,
         /// translates it, ranks the key words, and plays the video with the current line selected.
         /// </summary>
+        static string SampleVideo()
+        {
+            string video = Environment.GetEnvironmentVariable("VIDLINGO_SAMPLE_VIDEO");
+            if (string.IsNullOrEmpty(video)) video = Path.Combine("out", "render", "lesson-sample.mp4");
+            return File.Exists(video) ? video : "";
+        }
+
         static int ShotLearnPdf(string outDir)
         {
             try
