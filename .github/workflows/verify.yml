@@ -30,10 +30,10 @@ jobs:
             --enable-demuxer=matroska,mov,avi,mpegts,mpegps,asf,flv,ogg,srt,ass,webvtt,subviewer,microdvd,sami,mpl2 \
             --enable-parser=h264,hevc,aac,ac3,mpeg4video,mpegvideo,mpegaudio,vp8,vp9,dvdsub,dvbsub \
             --enable-decoder=h264,hevc,mpeg4,mpeg2video,mpeg1video,vp8,vp9,msmpeg4v3,wmv1,wmv2,wmv3,vc1,mjpeg,rawvideo,wrapped_avframe,subrip,srt,ass,ssa,webvtt,mov_text,dvdsub,dvbsub,pgssub,text,subviewer,microdvd,sami,movtext \
-            --enable-encoder=mjpeg,rawvideo,srt,subrip,webvtt,ass,ssa \
-            --enable-muxer=srt,webvtt,ass,image2,mjpeg,rawvideo,null \
+            --enable-encoder=mjpeg,rawvideo,srt,subrip,webvtt,ass,ssa,mpeg4,mov_text,pcm_s16le \
+            --enable-muxer=srt,webvtt,ass,image2,mjpeg,rawvideo,null,mp4,mov,wav \
             --enable-indev=lavfi \
-            --enable-filter=color,overlay,scale,crop,format,lut,negate,null,buffer,buffersink,nullsrc,fps,setpts,pad \
+            --enable-filter=color,overlay,scale,crop,format,lut,negate,null,buffer,buffersink,nullsrc,fps,setpts,pad,testsrc2,sine \
             --enable-bsf=null
           make -j4 ffmpeg.exe ffprobe.exe
           mkdir -p ../ffpack
@@ -193,26 +193,38 @@ jobs:
             '2','00:00:02,800 --> 00:00:05,200','The soil dries quickly when the wind is strong.','',
             '3','00:00:05,400 --> 00:00:07,800','We planted seeds near the wall last week.',''
           ) | Set-Content -Encoding utf8 $srt
-          # ffmpeg is run through a watchdog: a stuck encode must not eat the whole step.
+          # Every ffmpeg call is checked. A killed or failed encode throws here, naming the file,
+          # instead of leaving a truncated file that later looks like a product failure.
           function FFRun([string[]]$ffargs) {
+            $out = $ffargs[$ffargs.Length - 1]
             $p = Start-Process -FilePath $ff -ArgumentList $ffargs -NoNewWindow -PassThru
-            if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch { }; Write-Host "ffmpeg killed after 90s: $($ffargs -join ' ')" }
-            return $p.ExitCode
+            if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch { }; throw "ffmpeg killed after 90s: $($ffargs -join ' ')" }
+            if ($p.ExitCode -ne 0) { throw "ffmpeg failed with exit code $($p.ExitCode): $($ffargs -join ' ')" }
+            if (-not (Test-Path $out)) { throw "ffmpeg wrote no file: $out" }
+            if ((Get-Item $out).Length -lt 1000) { throw "ffmpeg wrote a stub file: $out" }
+            Write-Host ("ok " + (Split-Path $out -Leaf) + " " + (Get-Item $out).Length + " bytes")
           }
           $mp4 = "out/render/lesson-sample.mp4"
-          # mpeg4 is always in the minimal build; libx264 usually is not.
-          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=25','-t','8','-i',$srt,'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text','-metadata:s:s:0','language=eng',$mp4) | Out-Null
-          if (Test-Path $mp4) { Write-Host ("sample video: " + (Get-Item $mp4).Length + " bytes") } else { Write-Host "SAMPLE VIDEO NOT CREATED" }
+          # -t has to sit before its input. Placed after it, it limits the NEXT input and the
+          # synthetic source encodes forever, which is how the sample video went missing.
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-t','8','-i','testsrc2=s=640x360:r=25','-i',$srt,'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text','-metadata:s:s:0','language=eng',$mp4)
           $fx = "out/render/fixtures"
           New-Item -ItemType Directory -Force -Path $fx | Out-Null
           # A plain colour, so nothing on the picture can be read as text.
-          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','color=c=navy:s=320x180:r=15','-t','2','-c:v','mpeg4','-q:v','5',"$fx/no-sub.mp4") | Out-Null
-          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','sine=frequency=440:duration=2','-c:a','pcm_s16le',"$fx/audio-only.wav") | Out-Null
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-t','2','-i','color=c=navy:s=320x180:r=15','-c:v','mpeg4','-q:v','5',"$fx/no-sub.mp4")
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','sine=frequency=440:duration=2','-c:a','pcm_s16le',"$fx/audio-only.wav")
           @('1','00:00:00,200 --> 00:00:01,800',' ','') | Set-Content -Encoding utf8 "$fx/blank.srt"
-          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','color=c=navy:s=320x180:r=15','-t','2','-i',"$fx/blank.srt",'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text',"$fx/empty-cues.mp4") | Out-Null
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-t','2','-i','color=c=navy:s=320x180:r=15','-i',"$fx/blank.srt",'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text',"$fx/empty-cues.mp4")
           Get-ChildItem $fx | ForEach-Object { Write-Host ("fixture " + $_.Name + " " + $_.Length + " bytes") }
 
-          & $ff -hide_banner -v error -show_streams -print_format json $mp4 | Select-String codec_name
+          # Prove the sample video carries a video track before the self-test leans on it.
+          $probe = (Resolve-Path packs/ffmpeg/ffprobe.exe).Path
+          $types = & $probe -v error -show_entries stream=codec_type -of csv=p=0 $mp4
+          Write-Host ("sample streams: " + ($types -join ','))
+          if (-not ($types -match 'video')) { throw "sample video has no video track" }
+          $ftypes = & $probe -v error -show_entries stream=codec_type -of csv=p=0 "$fx/empty-cues.mp4"
+          Write-Host ("empty-cues streams: " + ($ftypes -join ','))
+          if (-not ($ftypes -match 'subtitle')) { throw "empty-cues fixture has no subtitle track" }
 
       - name: Self-test (headless)
         shell: pwsh
