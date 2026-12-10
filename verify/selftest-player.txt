@@ -1,0 +1,58 @@
+﻿VidLingo self-test 1.4.13  2026-12-10 21:48:37Z
+data dir: C:\Users\runneradmin\AppData\Roaming\VidLingo
+START subtitles: srt, vtt, ass and ssa each load cues, with BOM and with CRLF
+PASS  subtitles: srt, vtt, ass and ssa each load cues, with BOM and with CRLF
+START srt: export then re-parse round trip
+PASS  srt: export then re-parse round trip
+START settings: save, reload, corrupt file falls back to defaults
+PASS  settings: save, reload, corrupt file falls back to defaults
+START shared store: write and read all four states
+PASS  shared store: write and read all four states
+START export: csv contains header, word and arabic
+PASS  export: csv contains header, word and arabic
+START dictionary: known headword and an inflected form
+PASS  dictionary: known headword and an inflected form
+START packs: paths, url shape and not-installed detection
+PASS  packs: paths, url shape and not-installed detection
+START packs: legacy folder migration into a temp root
+PASS  packs: legacy folder migration into a temp root
+START syllables: split keeps every letter in order
+PASS  syllables: split keeps every letter in order
+START culture: ar-EG process culture does not break parsing or formatting
+PASS  culture: ar-EG process culture does not break parsing or formatting
+START chapters: libVLC chapter list
+SKIP  chapters: libVLC chapter list :: chapters come from libVLC at playback time (MediaPlayer.ChapterCount); there is no file parser to test headlessly
+START learn: a plain text file becomes a lesson with key words, a pronunciation and an example
+      key words 14, water reads [/ˈwɔː.tə/ = 002F 02C8 0077 0254 02D0 002E 0074 0259 002F] and the example for garden is "Our garden needs water every morning."
+PASS  learn: a plain text file becomes a lesson with key words, a pronunciation and an example
+START learn: a PDF becomes a lesson
+      PDF gave 2 lines and 2 blocks
+PASS  learn: a PDF becomes a lesson
+START export: an Anki deck opens and holds the word, its Arabic and its example
+PASS  export: an Anki deck opens and holds the word, its Arabic and its example
+START learn: a video decodes frames with no window (decode proof, not proof of the picture on screen)
+      position 401 ms of 8000 ms; snapshot 65782 bytes
+PASS  learn: a video decodes frames with no window (decode proof, not proof of the picture on screen)
+START learn: a key word is glossed in the sense the sentence uses
+      needs (verb) -> احتاج ; dries (verb) -> جف ; harvest (verb) -> حصد ; morning (noun) -> صباح
+      needs verb entries in the dictionary: (none)
+      dries verb entries in the dictionary: جف / نشف / يبس / جفف
+      harvest verb entries in the dictionary: حصد
+PASS  learn: a key word is glossed in the sense the sentence uses
+START learn: a video with no subtitles says so instead of showing an empty lesson
+      no-sub.mp4: 0 blocks, status "no subtitles in this file" | audio-only.wav: 0 blocks, status "no picture in this file" | empty-cues.mp4: 0 blocks, status "no subtitles in this file"
+PASS  learn: a video with no subtitles says so instead of showing an empty lesson
+START learn: the OCR engine reads a still frame the way the video path feeds it
+      OCR read: "The soil dries quickly when the wind is strong"
+PASS  learn: the OCR engine reads a still frame the way the video path feeds it
+START learn: the subtitle frame pipe delivers frames to the OCR reader
+      frame pipe delivered 10 frames from no-sub.mp4 (2 s at 5 fps)
+PASS  learn: the subtitle frame pipe delivers frames to the OCR reader
+START learn: video frames reach a video output (scene filter)
+      scene filter wrote 24 frames with --vout=wingdi, largest 126571 bytes
+PASS  learn: video frames reach a video output (scene filter)
+START learn: the player creates a video output
+      --vout=wingdi gave 1 video output(s)
+PASS  learn: the player creates a video output
+
+RESULT: PASS (no failures)
