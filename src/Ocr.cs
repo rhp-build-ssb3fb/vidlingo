@@ -146,9 +146,13 @@ namespace VidLingo
             int fsize = OutW * outH;
             var psi = new ProcessStartInfo(FF.Exe("ffmpeg")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             Compat.SetArgs(psi, Args(video, s, pi));
+            // How many frames the pipe should deliver: the clip length at the reader's rate.
+            int expected = (int)Math.Ceiling((pi.Duration > 0 ? pi.Duration : 0) * Fps);
             int frames = 0;
             using var p = Process.Start(psi);
             using var reg = ct.Register(() => { try { Compat.KillTree(p); } catch { } });
+            // Drain stderr, or a chatty ffmpeg fills the pipe and deadlocks against our stdout reads.
+            var errTask = p.StandardError.ReadToEndAsync();
             var stream = p.StandardOutput.BaseStream;
             var buf = new byte[fsize];
             while (true)
@@ -163,8 +167,10 @@ namespace VidLingo
                 }
                 if (got < fsize) break;
                 frames++;
+                if (expected > 0 && frames >= expected) break;   // never outlive the clip
             }
-            try { p.WaitForExit(2000); } catch { }
+            try { if (!p.WaitForExit(1500)) Compat.KillTree(p); } catch { }
+            try { errTask.Wait(1500); } catch { }
             return frames;
         }
 
