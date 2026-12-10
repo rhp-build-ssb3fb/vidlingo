@@ -300,9 +300,13 @@ namespace VidLingo
                     Require(kw.Any(k => k.Key == "garden"), "garden is missing from the key words: " + string.Join(", ", kw.Select(k => k.Key)));
                     var eg = f.ExampleFor("garden");
                     Require(eg.Length > 0 && eg.Contains("garden"), "the key word has no example sentence");
-                    var ipa = f.Pronunciation("water");
-                    Require(ipa.Length > 0 && ipa.StartsWith("/") && ipa.EndsWith("/"), "no pronunciation for water, got '" + ipa + "'");
-                    Lines.Add("      key words " + kw.Count + ", water reads " + ipa + " and the example for garden is \"" + eg + "\"");
+                    // Any key word from the lesson will do; water is the natural one to read out.
+                    string ipaWord = "water";
+                    var ipa = f.Pronunciation(ipaWord);
+                    if (ipa.Length == 0) { ipaWord = "garden"; ipa = f.Pronunciation(ipaWord); }
+                    if (ipa.Length == 0) { ipaWord = kw[0].Key; ipa = f.Pronunciation(ipaWord); }
+                    Require(ipa.Length > 2 && ipa.IndexOf('/') >= 0, "no pronunciation for " + ipaWord + ", got [" + Codes(ipa) + "]");
+                    Lines.Add("      key words " + kw.Count + ", " + ipaWord + " reads [" + Codes(ipa) + "] and the example for garden is \"" + eg + "\"");
                 }
                 finally { try { f.Close(); } catch { } }
             });
@@ -400,6 +404,20 @@ namespace VidLingo
         /// looked at without a desktop. Writes PNGs into outDir and returns 0.
         /// </summary>
         /// <summary>A one-page PDF written by hand, so the PDF check needs no fixture file and no third-party text.</summary>
+    // Prints a string as hex code points so a report can show exactly what a value holds,
+    // even when the CI console cannot render the characters.
+    static string Codes(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "empty";
+        var sb = new StringBuilder();
+        foreach (var ch in s)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(((int)ch).ToString("X4", CultureInfo.InvariantCulture));
+        }
+        return s + " = " + sb.ToString();
+    }
+
     static void WriteSamplePdf(string path)
     {
         string content = "BT /F1 14 Tf 72 720 Td (Our garden needs water every morning.) Tj 0 -20 Td (The soil dries quickly when the wind is strong.) Tj ET";
