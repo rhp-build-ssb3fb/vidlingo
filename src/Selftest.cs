@@ -391,16 +391,20 @@ namespace VidLingo
                 var f = new LearnForm(new DictDb(AppPaths.DictDb));
                 try
                 {
-                    f.LoadText("Our garden needs water every morning.\nThe soil dries quickly when the wind is strong.\nWe planted seeds near the wall.", "notes.txt");
+                    f.LoadText("Our garden needs water every morning.\nThe soil dries quickly when the wind is strong.\nWe planted seeds near the wall.\nWe will harvest the beans before the rain comes.", "notes.txt");
                     string s1 = "Our garden needs water every morning.";
                     string s2 = "The soil dries quickly when the wind is strong.";
+                    string s3 = "We will harvest the beans before the rain comes.";
                     string needsPos = LearnForm.PosIn("needs", s1);
                     string morningPos = LearnForm.PosIn("morning", s1);
                     string driesPos = LearnForm.PosIn("dries", s2);
+                    string harvestPos = LearnForm.PosIn("harvest", s3);
                     var needsAr = f.Gloss("needs", s1);
                     var morningAr = f.Gloss("morning", s1);
                     var driesAr = f.Gloss("dries", s2);
-                    Lines.Add("      needs (" + needsPos + ") -> " + needsAr + " ; dries (" + driesPos + ") -> " + driesAr + " ; morning (" + morningPos + ") -> " + morningAr);
+                    var harvestAr = f.Gloss("harvest", s3);
+                    Lines.Add("      needs (" + needsPos + ") -> " + needsAr + " ; dries (" + driesPos + ") -> " + driesAr + " ; harvest (" + harvestPos + ") -> " + harvestAr + " ; morning (" + morningPos + ") -> " + morningAr);
+                    Require(harvestPos == "verb", "harvest read as '" + harvestPos + "'");
                     Require(needsPos == "verb", "needs read as '" + needsPos + "'");
                     Require(morningPos == "noun", "morning read as '" + morningPos + "'");
                     Require(needsAr.Length > 0, "no gloss for needs");
