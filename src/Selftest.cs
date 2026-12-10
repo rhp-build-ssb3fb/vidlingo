@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace VidLingo
 {
@@ -480,7 +481,10 @@ namespace VidLingo
                     int lum = (px[o] * 114 + px[o + 1] * 587 + px[o + 2] * 299) / 1000;   // BGRA
                     gray[i] = (byte)(255 - lum);
                 }
-                string txt = SubOcr.OcrStill(gray, W, H, "en");
+                // A watchdog: this check must never hang the whole run the way a stuck pipe would.
+                var ocrTask = Task.Run(() => SubOcr.OcrStill(gray, W, H, "en"));
+                if (!ocrTask.Wait(45000)) throw new Exception("the OCR engine did not answer within 45 s");
+                string txt = ocrTask.Result;
                 Lines.Add("      OCR read: \"" + txt + "\"");
                 string low = txt.ToLowerInvariant();
                 Require(low.Contains("soil"), "the OCR did not read the word soil: " + txt);
@@ -494,7 +498,9 @@ namespace VidLingo
                 if (!File.Exists(video)) throw new SkipException("no fixture at " + Path.GetFullPath(video));
                 var probe = FF.Probe(video).GetAwaiter().GetResult();
                 var s = new StreamInfo { Index = 0, Width = probe.Width, Height = probe.Height };
-                int frames = SubOcr.CountFrames(video, s, probe, CancellationToken.None);
+                var pipeTask = Task.Run(() => SubOcr.CountFrames(video, s, probe, CancellationToken.None));
+                if (!pipeTask.Wait(45000)) throw new Exception("the frame pipe did not finish within 45 s");
+                int frames = pipeTask.Result;
                 Lines.Add("      frame pipe delivered " + frames + " frames from " + Path.GetFileName(video) + " (2 s at 5 fps)");
                 Require(frames >= 8 && frames <= 12, "the frame pipe delivered " + frames + " frames for a 2 second clip at 5 fps");
             });
