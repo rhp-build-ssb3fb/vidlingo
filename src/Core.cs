@@ -261,11 +261,10 @@ namespace VidLingo
             foreach (var b in Blocks)
             {
                 if (!PosMatches(b.Pos, pos) || b.Ar.Count == 0) continue;
-                // A verb reads better in the form a sentence uses: prefer the imperfect (يـ/تـ)
-                // when the entry has one, and fall back to the first sense otherwise.
-                if (pos == "verb")
-                    foreach (var a in b.Ar)
-                        if (a.Length > 0 && (a[0] == 'ي' || a[0] == 'ت')) return a;
+                // The dictionary's first sense is the base form, and that is what the card shows.
+                // There used to be a guess here that preferred any Arabic starting with يـ or تـ as
+                // an imperfect; it fired on perfect verbs whose root starts with those letters
+                // (يبس came out for "dries"), so it is gone. An imperfect is never invented.
                 return b.Ar[0];
             }
             return "";
