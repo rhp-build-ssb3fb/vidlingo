@@ -182,7 +182,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         continue-on-error: true
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           New-Item -ItemType Directory -Force -Path out/render | Out-Null
           $ff = (Resolve-Path packs/ffmpeg/ffmpeg.exe).Path
@@ -196,20 +196,23 @@ jobs:
             '2','00:00:02,800 --> 00:00:05,200','The soil dries quickly when the wind is strong.','',
             '3','00:00:05,400 --> 00:00:07,800','We planted seeds near the wall last week.',''
           ) | Set-Content -Encoding utf8 $srt
-          $mp4 = "out/render/lesson-sample.mp4"
-          & $ff -nostdin -hide_banner -y -v error -f lavfi -i "testsrc2=s=640x360:r=25" -t 8 -i $srt -map 0:v -map 1:0 -c:v libx264 -pix_fmt yuv420p -c:s mov_text -metadata:s:s:0 language=eng $mp4
-          if (-not (Test-Path $mp4)) {
-            Write-Host "libx264 not available, trying mpeg4"
-            & $ff -nostdin -hide_banner -y -v error -f lavfi -i "testsrc2=s=640x360:r=25" -t 8 -i $srt -map 0:v -map 1:0 -c:v mpeg4 -c:s mov_text $mp4
+          # ffmpeg is run through a watchdog: a stuck encode must not eat the whole step.
+          function FFRun([string[]]$ffargs) {
+            $p = Start-Process -FilePath $ff -ArgumentList $ffargs -NoNewWindow -PassThru
+            if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch { }; Write-Host "ffmpeg killed after 90s: $($ffargs -join ' ')" }
+            return $p.ExitCode
           }
+          $mp4 = "out/render/lesson-sample.mp4"
+          # mpeg4 is always in the minimal build; libx264 usually is not.
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=25','-t','8','-i',$srt,'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text','-metadata:s:s:0','language=eng',$mp4) | Out-Null
           if (Test-Path $mp4) { Write-Host ("sample video: " + (Get-Item $mp4).Length + " bytes") } else { Write-Host "SAMPLE VIDEO NOT CREATED" }
           $fx = "out/render/fixtures"
           New-Item -ItemType Directory -Force -Path $fx | Out-Null
           # A plain colour, so nothing on the picture can be read as text.
-          & $ff -nostdin -hide_banner -y -v error -f lavfi -i "color=c=navy:s=320x180:r=15" -t 2 -c:v libx264 -pix_fmt yuv420p "$fx/no-sub.mp4"
-          & $ff -nostdin -hide_banner -y -v error -f lavfi -i "sine=frequency=440:duration=2" -c:a aac "$fx/audio-only.m4a"
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','color=c=navy:s=320x180:r=15','-t','2','-c:v','mpeg4','-q:v','5',"$fx/no-sub.mp4") | Out-Null
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','sine=frequency=440:duration=2','-c:a','pcm_s16le',"$fx/audio-only.wav") | Out-Null
           @('1','00:00:00,200 --> 00:00:01,800',' ','') | Set-Content -Encoding utf8 "$fx/blank.srt"
-          & $ff -nostdin -hide_banner -y -v error -f lavfi -i "color=c=navy:s=320x180:r=15" -t 2 -i "$fx/blank.srt" -map 0:v -map 1:0 -c:v libx264 -pix_fmt yuv420p -c:s mov_text "$fx/empty-cues.mp4"
+          FFRun @('-nostdin','-hide_banner','-y','-v','error','-f','lavfi','-i','color=c=navy:s=320x180:r=15','-t','2','-i',"$fx/blank.srt",'-map','0:v','-map','1:0','-c:v','mpeg4','-q:v','5','-c:s','mov_text',"$fx/empty-cues.mp4") | Out-Null
           Get-ChildItem $fx | ForEach-Object { Write-Host ("fixture " + $_.Name + " " + $_.Length + " bytes") }
 
           & $ff -hide_banner -v error -show_streams -print_format json $mp4 | Select-String codec_name
