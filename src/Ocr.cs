@@ -35,20 +35,9 @@ namespace VidLingo
             if (engine == null)
                 throw new Exception("Windows OCR language pack not installed. Install the English language pack in Windows Settings > Time & language > Language & region (Optional features: Basic typing / OCR).");
 
-            int W = s.Width > 0 ? s.Width : (pi.Width > 0 ? pi.Width : 1920);
-            int H = s.Height > 0 ? s.Height : (pi.Height > 0 ? pi.Height : 1080);
-            int ch = (H / 2 / 2) * 2;                       // crop: bottom half of the canvas
-            int outH = (int)(Math.Round(ch * (double)OutW / W / 2.0) * 2);
-            if (outH < 64) outH = 64;
-            string graph = $"[1:v][0:{s.Index}]overlay=eof_action=pass,crop={W}:{ch}:0:{H - ch},scale={OutW}:{outH},format=gray,negate";
-            var args = new List<string>
-            {
-                "-v","error","-nostdin","-i",video,
-                "-f","lavfi","-i",$"color=c=black:s={W}x{H}:r={Fps}",
-                "-filter_complex",graph,
-                "-t",((int)Math.Ceiling(pi.Duration > 0 ? pi.Duration : 10800)).ToString(),
-                "-f","rawvideo","-pix_fmt","gray","-"
-            };
+            int W, H, ch, outH;
+            Geometry(s, pi, out W, out H, out ch, out outH);
+            var args = Args(video, s, pi);
             var psi = new ProcessStartInfo(FF.Exe("ffmpeg")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             Compat.SetArgs(psi, args);
 
@@ -114,6 +103,77 @@ namespace VidLingo
             if (cues.Count == 0 && !string.IsNullOrWhiteSpace(err)) throw new Exception("ffmpeg: " + err.Trim());
             progress?.Report(1.0);
             return cues;
+        }
+
+        /// <summary>The frame geometry the subtitle reader works at.</summary>
+        static void Geometry(StreamInfo s, ProbeInfo pi, out int W, out int H, out int ch, out int outH)
+        {
+            W = s.Width > 0 ? s.Width : (pi.Width > 0 ? pi.Width : 1920);
+            H = s.Height > 0 ? s.Height : (pi.Height > 0 ? pi.Height : 1080);
+            ch = (H / 2 / 2) * 2;                       // crop: bottom half of the canvas
+            outH = (int)(Math.Round(ch * (double)OutW / W / 2.0) * 2);
+            if (outH < 64) outH = 64;
+        }
+
+        /// <summary>
+        /// The one ffmpeg command the subtitle reader uses: the picture (or the image subtitle
+        /// stream) laid on black, bottom half cropped, scaled, greyed and negated, as raw frames.
+        /// Kept in one place so the self-test exercises the same command the app runs.
+        /// </summary>
+        static List<string> Args(string video, StreamInfo s, ProbeInfo pi)
+        {
+            int W, H, ch, outH;
+            Geometry(s, pi, out W, out H, out ch, out outH);
+            string graph = $"[1:v][0:{s.Index}]overlay=eof_action=pass,crop={W}:{ch}:0:{H - ch},scale={OutW}:{outH},format=gray,negate";
+            return new List<string>
+            {
+                "-v","error","-nostdin","-i",video,
+                "-f","lavfi","-i",$"color=c=black:s={W}x{H}:r={Fps}",
+                "-filter_complex",graph,
+                "-t",((int)Math.Ceiling(pi.Duration > 0 ? pi.Duration : 10800)).ToString(),
+                "-f","rawvideo","-pix_fmt","gray","-"
+            };
+        }
+
+        /// <summary>
+        /// Run the frame pipe and count the frames it delivers, without any OCR. Lets the self-test
+        /// prove the ffmpeg side on a machine that has no OCR language pack.
+        /// </summary>
+        public static int CountFrames(string video, StreamInfo s, ProbeInfo pi, CancellationToken ct)
+        {
+            int W, H, ch, outH;
+            Geometry(s, pi, out W, out H, out ch, out outH);
+            int fsize = OutW * outH;
+            var psi = new ProcessStartInfo(FF.Exe("ffmpeg")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            Compat.SetArgs(psi, Args(video, s, pi));
+            int frames = 0;
+            using var p = Process.Start(psi);
+            using var reg = ct.Register(() => { try { Compat.KillTree(p); } catch { } });
+            var stream = p.StandardOutput.BaseStream;
+            var buf = new byte[fsize];
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                int got = 0;
+                while (got < fsize)
+                {
+                    int n = stream.Read(buf, got, fsize - got);
+                    if (n <= 0) break;
+                    got += n;
+                }
+                if (got < fsize) break;
+                frames++;
+            }
+            try { p.WaitForExit(2000); } catch { }
+            return frames;
+        }
+
+        /// <summary>OCR one still frame exactly the way the video path does, for the self-test.</summary>
+        public static string OcrStill(byte[] gray, int w, int h, string lang)
+        {
+            var engine = CreateEngine(lang);
+            if (engine == null) throw new Exception("Windows OCR language pack not installed");
+            return OcrFrame(engine, gray, w, h).GetAwaiter().GetResult();
         }
 
         static async Task<string> OcrFrame(OcrEngine engine, byte[] gray, int w, int h)
