@@ -259,7 +259,15 @@ namespace VidLingo
         {
             if (string.IsNullOrEmpty(pos)) return "";
             foreach (var b in Blocks)
-                if (PosMatches(b.Pos, pos) && b.Ar.Count > 0) return b.Ar[0];
+            {
+                if (!PosMatches(b.Pos, pos) || b.Ar.Count == 0) continue;
+                // A verb reads better in the form a sentence uses: prefer the imperfect (يـ/تـ)
+                // when the entry has one, and fall back to the first sense otherwise.
+                if (pos == "verb")
+                    foreach (var a in b.Ar)
+                        if (a.Length > 0 && (a[0] == 'ي' || a[0] == 'ت')) return a;
+                return b.Ar[0];
+            }
             return "";
         }
 
