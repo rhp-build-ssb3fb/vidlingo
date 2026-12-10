@@ -7,6 +7,7 @@ VidLingo itself is licensed under GPL-3.0-or-later (see LICENSE). It bundles or 
 | LibVLC / VLC media player engine (VideoLAN) via LibVLCSharp | video and audio playback | LGPL-2.1-or-later (LibVLCSharp: LGPL-2.1) |
 | FFmpeg (minimal static build compiled in CI from https://github.com/FFmpeg/FFmpeg, LGPL configuration; falls back to the BtbN shared LGPL build) | reading subtitle tracks, rendering image subtitles for OCR, thumbnails | LGPL-2.1-or-later (source: https://ffmpeg.org) |
 | Microsoft.Data.Sqlite / SQLitePCLRaw | local databases | MIT / Apache-2.0 |
+| PdfPig (UglyToad) | reading the text out of PDF files in Learn mode | Apache-2.0 |
 | System.Speech | offline pronunciation (Windows speech engine) | MIT |
 | .NET 8 runtime, WPF | application runtime | MIT |
 | Windows.Media.Ocr | OCR of image subtitles (part of Windows, not redistributed) | Windows licence |
